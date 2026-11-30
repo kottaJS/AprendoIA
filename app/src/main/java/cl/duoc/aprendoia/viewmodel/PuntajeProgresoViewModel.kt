@@ -3,6 +3,7 @@ package cl.duoc.aprendoia.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import cl.duoc.aprendoia.data.AprendoIARepository
+import cl.duoc.aprendoia.model.PerfilRol
 import cl.duoc.aprendoia.model.Usuario
 
 class PuntajeProgresoViewModel(application: Application) : AndroidViewModel(application) {
@@ -11,6 +12,12 @@ class PuntajeProgresoViewModel(application: Application) : AndroidViewModel(appl
 
     val usuario: Usuario?
         get() = repository.usuarioActual
+
+    val perfilRol: PerfilRol
+        get() = repository.perfilRolActual
+
+    val rankingUsuarios: List<Usuario>
+        get() = repository.rankingUsuarios
 
     val puntaje: Int
         get() = usuario?.puntaje ?: 0

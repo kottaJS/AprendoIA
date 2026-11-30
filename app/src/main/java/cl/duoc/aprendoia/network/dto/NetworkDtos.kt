@@ -54,6 +54,11 @@ data class ActualizarPuntajeRequestDto(
     @SerializedName("incrementoQr") val incrementoQr: Boolean = false
 )
 
+data class RecuperarPasswordRequestDto(
+    @SerializedName("emailOrAlias") val emailOrAlias: String,
+    @SerializedName("nuevaPassword") val nuevaPassword: String
+)
+
 data class ClimaResponseDto(
     @SerializedName("current_weather") val currentWeather: CurrentWeatherDto?
 )

@@ -8,6 +8,7 @@ import cl.duoc.aprendoia.network.dto.ClimaResponseDto
 import cl.duoc.aprendoia.network.dto.CurrentWeatherDto
 import cl.duoc.aprendoia.network.dto.LoginRequestDto
 import cl.duoc.aprendoia.network.dto.PuntoInteresDto
+import cl.duoc.aprendoia.network.dto.RecuperarPasswordRequestDto
 import cl.duoc.aprendoia.network.dto.UsuarioDto
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -194,5 +195,40 @@ class BackendApiNetworkTest {
         assertEquals(23.4, respuesta.body()?.currentWeather?.temperature ?: 0.0, 0.01)
         assertEquals(11.2, respuesta.body()?.currentWeather?.windspeed ?: 0.0, 0.01)
         coVerify(exactly = 1) { climaApi.obtenerClimaSantiago() }
+    }
+
+    @Test
+    fun testRecuperarPasswordYCrudCompletoEnBackend() = runTest {
+        val reqRecuperar = RecuperarPasswordRequestDto("estudiante@duocuc.cl", "nuevaClave")
+        val usuarioActualizado = UsuarioDto(
+            id = 3L,
+            email = "estudiante@duocuc.cl",
+            nombre = "Maximiliano Dinamarca",
+            puntaje = 120
+        )
+        coEvery { backendApi.recuperarPassword(reqRecuperar) } returns Response.success(
+            ApiResponseDto(true, "Contraseña actualizada correctamente", usuarioActualizado, null)
+        )
+
+        val puntoEditado = PuntoInteresDto(
+            id = 1L,
+            nombre = "La Moneda Actualizada",
+            latitud = -33.4429,
+            longitud = -70.6539
+        )
+        coEvery { backendApi.actualizarPunto(1L, puntoEditado) } returns Response.success(
+            ApiResponseDto(true, "Actualizado", puntoEditado, null)
+        )
+        coEvery { backendApi.eliminarPunto(1L) } returns Response.success(
+            ApiResponseDto(true, "Eliminado", null, null)
+        )
+        coEvery { backendApi.obtenerRanking() } returns Response.success(
+            ApiResponseDto(true, "Ranking", listOf(usuarioActualizado), null)
+        )
+
+        assertTrue(backendApi.recuperarPassword(reqRecuperar).isSuccessful)
+        assertEquals("La Moneda Actualizada", backendApi.actualizarPunto(1L, puntoEditado).body()?.datos?.nombre)
+        assertTrue(backendApi.eliminarPunto(1L).isSuccessful)
+        assertEquals(1, backendApi.obtenerRanking().body()?.datos?.size)
     }
 }

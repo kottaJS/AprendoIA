@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import cl.duoc.aprendoia.data.AprendoIARepository
+import cl.duoc.aprendoia.model.PerfilRol
 import cl.duoc.aprendoia.model.PuntoInteres
 import cl.duoc.aprendoia.model.Usuario
 
@@ -16,8 +17,14 @@ class PerfilViewModel(application: Application) : AndroidViewModel(application) 
     val usuarioActual: Usuario?
         get() = repository.usuarioActual
 
+    val perfilRol: PerfilRol
+        get() = repository.perfilRolActual
+
     val usuarios: List<Usuario>
         get() = repository.usuarios
+
+    val rankingUsuarios: List<Usuario>
+        get() = repository.rankingUsuarios
 
     val puntosSantiago: List<PuntoInteres>
         get() = repository.puntosSantiago
@@ -31,8 +38,9 @@ class PerfilViewModel(application: Application) : AndroidViewModel(application) 
         direccion: String,
         avatar: String
     ): Boolean {
-        val exito = repository.actualizarPerfil(nombre, email, telefono, direccion, avatar)
-        mensajeResultado = if (exito) "Perfil actualizado" else "Error al actualizar"
+        val exito = repository.actualizarPerfil(nombre, email, telefono, direccion, avatar) { ok, err ->
+            mensajeResultado = if (ok) "Perfil actualizado" else (err ?: "Error al actualizar")
+        }
         return exito
     }
 
@@ -46,4 +54,3 @@ class PerfilViewModel(application: Application) : AndroidViewModel(application) 
         repository.cerrarSesion()
     }
 }
-

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,6 +33,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -53,6 +58,8 @@ fun LoginScreen(
     onLoginExitoso: () -> Unit,
     onIrARegistro: () -> Unit
 ) {
+    var mostrarRecuperar by remember { mutableStateOf(false) }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -174,6 +181,21 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            // Botón Recuperar Contraseña
+            TextButton(
+                onClick = {
+                    viewModel.prepararRecuperacion()
+                    mostrarRecuperar = true
+                },
+                enabled = !viewModel.cargando
+            ) {
+                Text(
+                    text = "¿Olvidaste tu contraseña?",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+
             // Botón Registrarse
             TextButton(
                 onClick = onIrARegistro,
@@ -188,5 +210,71 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
         }
+    }
+
+    if (mostrarRecuperar) {
+        AlertDialog(
+            onDismissRequest = { if (!viewModel.recCargando) mostrarRecuperar = false },
+            title = { Text("Recuperar contraseña", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Ingresa tu correo o alias registrado y define tu nueva clave.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = viewModel.recEmailOrAlias,
+                        onValueChange = { viewModel.recEmailOrAlias = it; viewModel.recError = null },
+                        label = { Text("Correo o Alias") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = viewModel.recNuevaPassword,
+                        onValueChange = { viewModel.recNuevaPassword = it; viewModel.recError = null },
+                        label = { Text("Nueva contraseña") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = viewModel.recConfirmarPassword,
+                        onValueChange = { viewModel.recConfirmarPassword = it; viewModel.recError = null },
+                        label = { Text("Confirmar contraseña") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    viewModel.recError?.let { err ->
+                        Text(text = err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    viewModel.recExito?.let { ok ->
+                        Text(text = ok, color = Color(0xFF2E7D32), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.recuperarPassword() },
+                    enabled = !viewModel.recCargando,
+                    colors = ButtonDefaults.buttonColors(containerColor = AzulPrimario)
+                ) {
+                    if (viewModel.recCargando) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    } else {
+                        Text("Actualizar")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { mostrarRecuperar = false },
+                    enabled = !viewModel.recCargando
+                ) {
+                    Text(if (viewModel.recExito != null) "Cerrar" else "Cancelar")
+                }
+            }
+        )
     }
 }

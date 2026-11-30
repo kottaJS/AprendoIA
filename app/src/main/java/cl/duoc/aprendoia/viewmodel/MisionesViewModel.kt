@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import cl.duoc.aprendoia.data.AprendoIARepository
+import cl.duoc.aprendoia.model.PerfilRol
 import cl.duoc.aprendoia.model.PuntoInteres
 
 class MisionesViewModel(application: Application) : AndroidViewModel(application) {
@@ -14,6 +15,11 @@ class MisionesViewModel(application: Application) : AndroidViewModel(application
     private val repository = AprendoIARepository.getInstance(application)
 
     var filtroCategoria by mutableStateOf("Todas")
+    var operacionEnProgreso by mutableStateOf(false)
+    var mensajeOperacion by mutableStateOf<String?>(null)
+
+    val perfilRol: PerfilRol
+        get() = repository.perfilRolActual
 
     val puntosSantiago: List<PuntoInteres>
         get() = repository.puntosSantiago
@@ -44,11 +50,38 @@ class MisionesViewModel(application: Application) : AndroidViewModel(application
         return repository.procesarContenidoQR(rawText, puntoId)
     }
 
-    fun limpiarEstadoQR() {
-        repository.limpiarEstadoQR()
+    fun actualizarPunto(
+        punto: PuntoInteres,
+        nuevoNombre: String,
+        nuevaComuna: String,
+        nuevaCategoria: String,
+        nuevaDescripcion: String,
+        onResultado: (Boolean, String?) -> Unit
+    ) {
+        operacionEnProgreso = true
+        val actualizado = punto.copy(
+            nombre = nuevoNombre.trim(),
+            comuna = nuevaComuna.trim(),
+            categoriaIA = nuevaCategoria.trim(),
+            descripcion = nuevaDescripcion.trim()
+        )
+        repository.actualizarPuntoBackend(actualizado) { ok, err ->
+            operacionEnProgreso = false
+            mensajeOperacion = if (ok) "Punto actualizado" else err
+            onResultado(ok, err)
+        }
     }
 
-    fun obtenerJsonEjemplo(punto: PuntoInteres): String {
-        return """{"titulo":"${punto.nombre}","descripcion":"${punto.descripcion}","url":"${punto.urlVideo}"}"""
+    fun eliminarPunto(puntoId: Int, onResultado: (Boolean, String?) -> Unit) {
+        operacionEnProgreso = true
+        repository.eliminarPuntoBackend(puntoId) { ok, err ->
+            operacionEnProgreso = false
+            mensajeOperacion = if (ok) "Punto eliminado" else err
+            onResultado(ok, err)
+        }
+    }
+
+    fun limpiarEstadoQR() {
+        repository.limpiarEstadoQR()
     }
 }

@@ -24,6 +24,9 @@ class AprendoIAViewModel(application: Application) : AndroidViewModel(applicatio
     val usuarioActual: Usuario?
         get() = repository.usuarioActual
 
+    val perfilRolActual: cl.duoc.aprendoia.model.PerfilRol
+        get() = repository.perfilRolActual
+
     val estaAutenticado: Boolean
         get() = repository.estaAutenticado
 

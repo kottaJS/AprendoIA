@@ -158,9 +158,15 @@ fun PerfilConfiguracionScreen(
                 )
 
                 Text(
-                    text = "Rol: ${usuario?.rol ?: "Cliente"} • ${usuario?.email ?: ""}",
+                    text = "${viewModel.perfilRol.etiqueta} • ${usuario?.email ?: ""}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = viewModel.perfilRol.obtenerResumenPrivilegios(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AzulPrimario
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -261,13 +267,13 @@ fun PerfilConfiguracionScreen(
                     }
                 )
 
-                // Panel extra si es Administrador
-                if (usuario?.rol == "Admin") {
+                // Panel extra para roles con permiso de creación (Admin y GenCont)
+                if (viewModel.perfilRol.puedeCrearPuntos()) {
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     OpcionItem(
                         icono = Icons.Default.AddLocation,
                         titulo = "Registrar nuevo punto en terreno",
-                        subtitulo = "Formulario de coordenadas GPS y QR (Admin)",
+                        subtitulo = "Formulario de coordenadas GPS y QR",
                         onClick = onIrAFormularioAdmin
                     )
                 }

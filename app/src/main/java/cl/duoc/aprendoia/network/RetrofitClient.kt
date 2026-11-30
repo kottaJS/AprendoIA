@@ -5,6 +5,7 @@ import cl.duoc.aprendoia.network.dto.ApiResponseDto
 import cl.duoc.aprendoia.network.dto.ClimaResponseDto
 import cl.duoc.aprendoia.network.dto.LoginRequestDto
 import cl.duoc.aprendoia.network.dto.PuntoInteresDto
+import cl.duoc.aprendoia.network.dto.RecuperarPasswordRequestDto
 import cl.duoc.aprendoia.network.dto.UsuarioDto
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -46,6 +47,9 @@ interface AprendoIABackendApi {
     @GET("api/usuarios")
     suspend fun obtenerUsuarios(): Response<ApiResponseDto<List<UsuarioDto>>>
 
+    @GET("api/usuarios/ranking")
+    suspend fun obtenerRanking(): Response<ApiResponseDto<List<UsuarioDto>>>
+
     @POST("api/usuarios/login")
     suspend fun login(@Body request: LoginRequestDto): Response<ApiResponseDto<UsuarioDto>>
 
@@ -58,11 +62,19 @@ interface AprendoIABackendApi {
         @Body datos: UsuarioDto
     ): Response<ApiResponseDto<UsuarioDto>>
 
+    @PUT("api/usuarios/recuperar-password")
+    suspend fun recuperarPassword(
+        @Body request: RecuperarPasswordRequestDto
+    ): Response<ApiResponseDto<UsuarioDto>>
+
     @PUT("api/usuarios/{id}/puntaje")
     suspend fun actualizarPuntaje(
         @Path("id") id: Long,
         @Body body: ActualizarPuntajeRequestDto
     ): Response<ApiResponseDto<UsuarioDto>>
+
+    @DELETE("api/usuarios/{id}")
+    suspend fun eliminarUsuario(@Path("id") id: Long): Response<ApiResponseDto<Void>>
 }
 
 /**

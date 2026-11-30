@@ -18,6 +18,14 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     var cargando by mutableStateOf(false)
     var errorMensaje by mutableStateOf<String?>(null)
 
+    // Estado del diálogo de recuperación de contraseña
+    var recEmailOrAlias by mutableStateOf("")
+    var recNuevaPassword by mutableStateOf("")
+    var recConfirmarPassword by mutableStateOf("")
+    var recCargando by mutableStateOf(false)
+    var recError by mutableStateOf<String?>(null)
+    var recExito by mutableStateOf<String?>(null)
+
     fun onEmailChange(valor: String) {
         emailOrAlias = valor
         errorMensaje = null
@@ -47,6 +55,37 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 onExito()
             } else {
                 errorMensaje = mensajeError ?: "Credenciales incorrectas"
+            }
+        }
+    }
+
+    fun prepararRecuperacion() {
+        recEmailOrAlias = emailOrAlias
+        recNuevaPassword = ""
+        recConfirmarPassword = ""
+        recError = null
+        recExito = null
+    }
+
+    fun recuperarPassword() {
+        val error = Validadores.validarRecuperarPassword(recEmailOrAlias, recNuevaPassword, recConfirmarPassword)
+        if (error != null) {
+            recError = error
+            recExito = null
+            return
+        }
+
+        recCargando = true
+        recError = null
+        recExito = null
+        repository.recuperarPasswordBackend(recEmailOrAlias, recNuevaPassword) { exito, mensaje ->
+            recCargando = false
+            if (exito) {
+                recExito = mensaje ?: "Contraseña actualizada correctamente"
+                emailOrAlias = recEmailOrAlias
+                password = recNuevaPassword
+            } else {
+                recError = mensaje ?: "No se pudo actualizar la contraseña"
             }
         }
     }

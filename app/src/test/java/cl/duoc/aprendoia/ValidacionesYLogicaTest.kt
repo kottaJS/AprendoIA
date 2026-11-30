@@ -1,5 +1,10 @@
 package cl.duoc.aprendoia
 
+import cl.duoc.aprendoia.model.PerfilRol
+import cl.duoc.aprendoia.model.RolAdministrador
+import cl.duoc.aprendoia.model.RolEstudiante
+import cl.duoc.aprendoia.model.RolGeneradorContenido
+import cl.duoc.aprendoia.model.RolSupervisor
 import cl.duoc.aprendoia.network.RetrofitClient
 import cl.duoc.aprendoia.util.Validadores
 import org.junit.Assert.*
@@ -107,5 +112,32 @@ class ValidacionesYLogicaTest {
         RetrofitClient.actualizarUrlBase("192.168.1.7:8080")
         assertEquals("http://192.168.1.7:8080/", RetrofitClient.urlBaseActual)
         RetrofitClient.actualizarUrlBase("")
+    }
+
+    @Test
+    fun testValidarRecuperacionPassword() {
+        assertNotNull(Validadores.validarRecuperarPassword("", "123", "123"))
+        assertNotNull(Validadores.validarRecuperarPassword("estudiante@duocuc.cl", "12", "12"))
+        assertNotNull(Validadores.validarRecuperarPassword("estudiante@duocuc.cl", "1234", "9999"))
+        assertNull(Validadores.validarRecuperarPassword("estudiante@duocuc.cl", "nueva123", "nueva123"))
+    }
+
+    @Test
+    fun testPolimorfismoYPrivilegiosDe4Roles() {
+        val admin: PerfilRol = PerfilRol.desdeRol("Admin")
+        val genCont: PerfilRol = PerfilRol.desdeRol("GenCont")
+        val supervisor: PerfilRol = PerfilRol.desdeRol("Supervisor")
+        val estudiante: PerfilRol = PerfilRol.desdeRol("Cliente")
+
+        assertTrue(admin is RolAdministrador)
+        assertTrue(genCont is RolGeneradorContenido)
+        assertTrue(supervisor is RolSupervisor)
+        assertTrue(estudiante is RolEstudiante)
+
+        // Privilegios diferenciados por polimorfismo
+        assertTrue(admin.puedeCrearPuntos() && admin.puedeEditarYEliminarPuntos() && admin.puedeVerRankingGrupal())
+        assertTrue(genCont.puedeCrearPuntos() && genCont.puedePublicarCapsulas() && !genCont.puedeEditarYEliminarPuntos())
+        assertTrue(supervisor.puedeVerRankingGrupal() && !supervisor.puedeCrearPuntos() && !supervisor.puedeEditarYEliminarPuntos())
+        assertFalse(estudiante.puedeCrearPuntos() || estudiante.puedeEditarYEliminarPuntos() || estudiante.puedeVerRankingGrupal())
     }
 }

@@ -168,11 +168,8 @@ fun EnrutadorPrincipal(viewModel: AprendoIAViewModel) {
         !viewModel.backendConectado -> {
             PantallaSinBackend(
                 mensaje = viewModel.errorConexionBackend
-                    ?: "La aplicación no se puede usar porque no está conectada al servidor Backend.",
-                detalleTecnico = viewModel.detalleTecnicoError,
-                urlActual = viewModel.urlServidorActual,
-                onReintentar = { viewModel.reintentarConexionBackend() },
-                onCambiarUrl = { viewModel.cambiarUrlServidorYReintentar(it) }
+                    ?: "No se puede usar la aplicación en este momento porque no hay conexión con el servidor.",
+                onReintentar = { viewModel.reintentarConexionBackend() }
             )
         }
         else -> {
@@ -242,18 +239,11 @@ private fun PantallaCargandoBackend() {
 @Composable
 private fun PantallaSinBackend(
     mensaje: String,
-    detalleTecnico: String?,
-    urlActual: String,
-    onReintentar: () -> Unit,
-    onCambiarUrl: (String) -> Unit
+    onReintentar: () -> Unit
 ) {
-    var mostrarConfiguracion by remember { mutableStateOf(false) }
-    var urlEditada by remember(urlActual) { mutableStateOf(urlActual) }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -266,7 +256,7 @@ private fun PantallaSinBackend(
         ) {
             Icon(
                 imageVector = Icons.Default.CloudOff,
-                contentDescription = "Sin conexión al servidor",
+                contentDescription = "Sin conexión con el servidor",
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(46.dp)
             )
@@ -291,33 +281,7 @@ private fun PantallaSinBackend(
             textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-            )
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Text(
-                    text = "Servidor esperado: $urlActual",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (!detalleTecnico.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = detalleTecnico,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(28.dp))
 
         Button(
             onClick = onReintentar,
@@ -334,67 +298,6 @@ private fun PantallaSinBackend(
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp
             )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        TextButton(onClick = { mostrarConfiguracion = !mostrarConfiguracion }) {
-            Text(
-                text = if (mostrarConfiguracion) "Ocultar configuración de red" else "Configurar dirección del servidor",
-                color = AzulPrimario
-            )
-        }
-
-        if (mostrarConfiguracion) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedTextField(
-                        value = urlEditada,
-                        onValueChange = { urlEditada = it },
-                        label = { Text("URL Backend (ej: http://192.168.1.7:8080/)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                urlEditada = "http://10.0.2.2:8080/"
-                                onCambiarUrl(urlEditada)
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Emulador", fontSize = 12.sp)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                urlEditada = "http://127.0.0.1:8080/"
-                                onCambiarUrl(urlEditada)
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("USB (adb)", fontSize = 12.sp)
-                        }
-                    }
-                    Button(
-                        onClick = { onCambiarUrl(urlEditada) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = AzulPrimario)
-                    ) {
-                        Text("Conectar con esta dirección")
-                    }
-                }
-            }
         }
     }
 }
@@ -451,7 +354,7 @@ fun ContenedorConNavegacion(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Rol: ${usuario?.rol ?: "Cliente"} • ${usuario?.puntaje ?: 0} pts",
+                                    text = "${viewModel.perfilRolActual.etiqueta} • ${usuario?.puntaje ?: 0} pts",
                                     color = Color.White.copy(alpha = 0.85f),
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -562,7 +465,20 @@ fun ContenedorConNavegacion(
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
 
-                if (usuario?.rol == "Admin") {
+                if (viewModel.perfilRolActual.puedeVerRankingGrupal()) {
+                    NavigationDrawerItem(
+                        label = { Text("Supervisión y Ranking") },
+                        icon = { Icon(Icons.Default.EmojiEvents, contentDescription = null) },
+                        selected = destinoActual == DestinoApp.PUNTAJE_PROGRESO,
+                        onClick = {
+                            onCambiarDestino(DestinoApp.PUNTAJE_PROGRESO)
+                            coroutineScope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                    )
+                }
+
+                if (viewModel.perfilRolActual.puedeCrearPuntos()) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     NavigationDrawerItem(
                         label = { Text("Registrar Nuevo Punto") },

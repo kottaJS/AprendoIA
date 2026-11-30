@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -34,10 +36,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +72,9 @@ fun MisionesScreen(
     viewModel: MisionesViewModel = viewModel()
 ) {
     var puntoDetalle by remember { mutableStateOf<PuntoInteres?>(null) }
+    var puntoEditando by remember { mutableStateOf<PuntoInteres?>(null) }
+    var puntoEliminando by remember { mutableStateOf<PuntoInteres?>(null) }
+    val puedeAdministrar = viewModel.perfilRol.puedeEditarYEliminarPuntos()
     val context = LocalContext.current
 
     Column(
@@ -96,6 +104,7 @@ fun MisionesScreen(
             items(viewModel.puntosSantiago, key = { it.id }) { punto ->
                 TarjetaPuntoInteres(
                     punto = punto,
+                    puedeAdministrar = puedeAdministrar,
                     onRegistrarSelfie = { bitmap -> viewModel.registrarSelfie(punto.id, bitmap) },
                     onCapturarQR = {
                         QRScannerHelper.iniciarEscaneo(
@@ -121,7 +130,9 @@ fun MisionesScreen(
                     },
                     onVerDetalle = {
                         puntoDetalle = punto
-                    }
+                    },
+                    onEditar = { puntoEditando = punto },
+                    onEliminar = { puntoEliminando = punto }
                 )
             }
         }
@@ -200,14 +211,119 @@ fun MisionesScreen(
             confirmButton = {}
         )
     }
+
+    puntoEditando?.let { punto ->
+        var editNombre by remember(punto.id) { mutableStateOf(punto.nombre) }
+        var editComuna by remember(punto.id) { mutableStateOf(punto.comuna) }
+        var editCategoria by remember(punto.id) { mutableStateOf(punto.categoriaIA) }
+        var editDesc by remember(punto.id) { mutableStateOf(punto.descripcion) }
+
+        AlertDialog(
+            onDismissRequest = { puntoEditando = null },
+            title = { Text("Editar Punto de Interés", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editNombre,
+                        onValueChange = { editNombre = it },
+                        label = { Text("Nombre") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editComuna,
+                        onValueChange = { editComuna = it },
+                        label = { Text("Comuna") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editCategoria,
+                        onValueChange = { editCategoria = it },
+                        label = { Text("Categoría IA") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editDesc,
+                        onValueChange = { editDesc = it },
+                        label = { Text("Descripción") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (editNombre.isNotBlank() && editDesc.isNotBlank()) {
+                            viewModel.actualizarPunto(
+                                punto = punto,
+                                nuevoNombre = editNombre,
+                                nuevaComuna = editComuna,
+                                nuevaCategoria = editCategoria,
+                                nuevaDescripcion = editDesc
+                            ) { ok, err ->
+                                Toast.makeText(
+                                    context,
+                                    if (ok) "Punto actualizado en el servidor" else (err ?: "Error al actualizar"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            puntoEditando = null
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AzulPrimario)
+                ) {
+                    Text("Guardar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { puntoEditando = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    puntoEliminando?.let { punto ->
+        AlertDialog(
+            onDismissRequest = { puntoEliminando = null },
+            title = { Text("Eliminar Punto", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("¿Deseas eliminar \"${punto.nombre}\" del sistema?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.eliminarPunto(punto.id) { ok, err ->
+                            Toast.makeText(
+                                context,
+                                if (ok) "Punto eliminado correctamente" else (err ?: "Error al eliminar"),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        puntoEliminando = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Eliminar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { puntoEliminando = null }) { Text("Cancelar") }
+            }
+        )
+    }
 }
 
 @Composable
 fun TarjetaPuntoInteres(
     punto: PuntoInteres,
+    puedeAdministrar: Boolean = false,
     onRegistrarSelfie: (Bitmap) -> Unit,
     onCapturarQR: () -> Unit,
-    onVerDetalle: () -> Unit
+    onVerDetalle: () -> Unit,
+    onEditar: () -> Unit = {},
+    onEliminar: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -448,6 +564,37 @@ fun TarjetaPuntoInteres(
                         text = "Info",
                         style = MaterialTheme.typography.labelMedium
                     )
+                }
+            }
+
+            if (puedeAdministrar) {
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider()
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onEditar) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Editar", style = MaterialTheme.typography.labelMedium)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    TextButton(onClick = onEliminar) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            "Eliminar",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                 }
             }
         }

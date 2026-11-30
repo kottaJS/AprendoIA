@@ -11,6 +11,17 @@ object Validadores {
         return null
     }
 
+    fun validarRecuperarPassword(
+        emailOrAlias: String,
+        nuevaPassword: String,
+        confirmarPassword: String
+    ): String? {
+        if (emailOrAlias.isBlank()) return "Ingresa el correo o alias de tu cuenta"
+        if (nuevaPassword.trim().length < 3) return "La nueva contraseña debe tener al menos 3 caracteres"
+        if (nuevaPassword != confirmarPassword) return "Las contraseñas no coinciden"
+        return null
+    }
+
     data class ResultadoValidacionRegistro(
         val errorNombre: String? = null,
         val errorEmail: String? = null,
