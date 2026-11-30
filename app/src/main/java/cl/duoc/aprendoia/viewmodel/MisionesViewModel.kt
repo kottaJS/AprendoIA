@@ -72,6 +72,28 @@ class MisionesViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun actualizarCapsulaEducativa(
+        punto: PuntoInteres,
+        nuevaCategoriaIA: String,
+        nuevoVideoTitulo: String,
+        nuevoVideoTema: String,
+        nuevaUrlVideo: String,
+        onResultado: (Boolean, String?) -> Unit
+    ) {
+        operacionEnProgreso = true
+        val actualizado = punto.copy(
+            categoriaIA = nuevaCategoriaIA.trim(),
+            videoTitulo = nuevoVideoTitulo.trim(),
+            videoTema = nuevoVideoTema.trim(),
+            urlVideo = nuevaUrlVideo.trim()
+        )
+        repository.actualizarPuntoBackend(actualizado) { ok, err ->
+            operacionEnProgreso = false
+            mensajeOperacion = if (ok) "Cápsula actualizada" else err
+            onResultado(ok, err)
+        }
+    }
+
     fun eliminarPunto(puntoId: Int, onResultado: (Boolean, String?) -> Unit) {
         operacionEnProgreso = true
         repository.eliminarPuntoBackend(puntoId) { ok, err ->

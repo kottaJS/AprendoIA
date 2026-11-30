@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -95,7 +96,7 @@ fun FormularioScreen(
         )
 
         Text(
-            text = "Captura las coordenadas en terreno y registra nuevos puntos de interés en la plataforma.",
+            text = "Registra nuevos hitos georreferenciados y asocia su cápsula educativa de IA en el sistema.",
             style = MaterialTheme.typography.bodyMedium,
             color = Color.Gray
         )
@@ -153,6 +154,33 @@ fun FormularioScreen(
                     },
                     label = { Text("Área de IA *") },
                     placeholder = { Text("Visión Artificial, Robótica, etc.") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = viewModel.formVideoTitulo,
+                    onValueChange = {
+                        viewModel.formVideoTitulo = it
+                        viewModel.formErrorGeneral = null
+                    },
+                    label = { Text("Título de la Cápsula de Video") },
+                    placeholder = { Text("Ej: Redes Convolucionales en Terreno") },
+                    leadingIcon = {
+                        Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = MoradoIA)
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = viewModel.formUrlVideo,
+                    onValueChange = {
+                        viewModel.formUrlVideo = it
+                        viewModel.formErrorGeneral = null
+                    },
+                    label = { Text("URL del Video Educativo") },
+                    placeholder = { Text("https://www.youtube.com/watch?v=...") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

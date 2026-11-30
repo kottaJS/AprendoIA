@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -41,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,8 +75,10 @@ fun MisionesScreen(
 ) {
     var puntoDetalle by remember { mutableStateOf<PuntoInteres?>(null) }
     var puntoEditando by remember { mutableStateOf<PuntoInteres?>(null) }
+    var puntoEditandoCapsula by remember { mutableStateOf<PuntoInteres?>(null) }
     var puntoEliminando by remember { mutableStateOf<PuntoInteres?>(null) }
     val puedeAdministrar = viewModel.perfilRol.puedeEditarYEliminarPuntos()
+    val puedePublicarCapsulas = viewModel.perfilRol.puedePublicarCapsulas()
     val context = LocalContext.current
 
     Column(
@@ -83,15 +87,38 @@ fun MisionesScreen(
             .padding(16.dp)
     ) {
 
-        Text(
-            text = "Misiones en Santiago",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = AzulPrimario
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Misiones en Santiago",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = AzulPrimario
+            )
+            if (puedePublicarCapsulas) {
+                Surface(
+                    color = MoradoIA.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = viewModel.perfilRol.etiqueta,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MoradoIA,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
 
         Text(
-            text = "Recorre puntos patrimoniales de Santiago, escanea su código QR educativo y valida tu visita con una selfie.",
+            text = if (puedePublicarCapsulas && !puedeAdministrar)
+                "Categoriza los puntos de Santiago y publica o actualiza sus cápsulas educativas de IA."
+            else
+                "Recorre puntos patrimoniales de Santiago, escanea su código QR educativo y valida tu visita con una selfie.",
             style = MaterialTheme.typography.bodyMedium,
             color = Color.Gray
         )
@@ -105,6 +132,7 @@ fun MisionesScreen(
                 TarjetaPuntoInteres(
                     punto = punto,
                     puedeAdministrar = puedeAdministrar,
+                    puedePublicarCapsulas = puedePublicarCapsulas,
                     onRegistrarSelfie = { bitmap -> viewModel.registrarSelfie(punto.id, bitmap) },
                     onCapturarQR = {
                         QRScannerHelper.iniciarEscaneo(
@@ -131,6 +159,7 @@ fun MisionesScreen(
                     onVerDetalle = {
                         puntoDetalle = punto
                     },
+                    onEditarCapsula = { puntoEditandoCapsula = punto },
                     onEditar = { puntoEditando = punto },
                     onEliminar = { puntoEliminando = punto }
                 )
@@ -284,6 +313,90 @@ fun MisionesScreen(
         )
     }
 
+    puntoEditandoCapsula?.let { punto ->
+        var editCategoria by remember(punto.id) { mutableStateOf(punto.categoriaIA) }
+        var editVideoTitulo by remember(punto.id) { mutableStateOf(punto.videoTitulo) }
+        var editVideoTema by remember(punto.id) { mutableStateOf(punto.videoTema) }
+        var editUrlVideo by remember(punto.id) { mutableStateOf(punto.urlVideo) }
+
+        AlertDialog(
+            onDismissRequest = { puntoEditandoCapsula = null },
+            title = { Text("Categorizar y Publicar Cápsula", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = punto.nombre,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MoradoIA,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedTextField(
+                        value = editCategoria,
+                        onValueChange = { editCategoria = it },
+                        label = { Text("Categoría IA *") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editVideoTitulo,
+                        onValueChange = { editVideoTitulo = it },
+                        label = { Text("Título de la Cápsula *") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editVideoTema,
+                        onValueChange = { editVideoTema = it },
+                        label = { Text("Tema Educativo *") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editUrlVideo,
+                        onValueChange = { editUrlVideo = it },
+                        label = { Text("URL del Video *") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (editCategoria.isNotBlank() && editVideoTitulo.isNotBlank() && editUrlVideo.isNotBlank()) {
+                            viewModel.actualizarCapsulaEducativa(
+                                punto = punto,
+                                nuevaCategoriaIA = editCategoria,
+                                nuevoVideoTitulo = editVideoTitulo,
+                                nuevoVideoTema = editVideoTema.ifBlank { editCategoria },
+                                nuevaUrlVideo = editUrlVideo
+                            ) { ok, err ->
+                                Toast.makeText(
+                                    context,
+                                    if (ok) "Cápsula actualizada en el servidor" else (err ?: "Error al guardar cápsula"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            puntoEditandoCapsula = null
+                        } else {
+                            Toast.makeText(
+                                context,
+                                "Completa categoría, título y URL del video",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MoradoIA)
+                ) {
+                    Text("Publicar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { puntoEditandoCapsula = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
     puntoEliminando?.let { punto ->
         AlertDialog(
             onDismissRequest = { puntoEliminando = null },
@@ -319,9 +432,11 @@ fun MisionesScreen(
 fun TarjetaPuntoInteres(
     punto: PuntoInteres,
     puedeAdministrar: Boolean = false,
+    puedePublicarCapsulas: Boolean = false,
     onRegistrarSelfie: (Bitmap) -> Unit,
     onCapturarQR: () -> Unit,
     onVerDetalle: () -> Unit,
+    onEditarCapsula: () -> Unit = {},
     onEditar: () -> Unit = {},
     onEliminar: () -> Unit = {}
 ) {
@@ -567,7 +682,7 @@ fun TarjetaPuntoInteres(
                 }
             }
 
-            if (puedeAdministrar) {
+            if (puedePublicarCapsulas || puedeAdministrar) {
                 Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider()
                 Spacer(modifier = Modifier.height(6.dp))
@@ -575,25 +690,44 @@ fun TarjetaPuntoInteres(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onEditar) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Editar", style = MaterialTheme.typography.labelMedium)
+                    if (puedePublicarCapsulas) {
+                        TextButton(onClick = onEditarCapsula) {
+                            Icon(
+                                Icons.Default.PlayCircleOutline,
+                                contentDescription = null,
+                                tint = MoradoIA,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (puedeAdministrar) "Cápsula" else "Categorizar Cápsula",
+                                color = MoradoIA,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    TextButton(onClick = onEliminar) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            "Eliminar",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                    if (puedeAdministrar) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        TextButton(onClick = onEditar) {
+                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Editar", style = MaterialTheme.typography.labelMedium)
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        TextButton(onClick = onEliminar) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                "Eliminar",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                 }
             }

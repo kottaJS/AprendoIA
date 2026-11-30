@@ -455,7 +455,14 @@ fun ContenedorConNavegacion(
                 )
 
                 NavigationDrawerItem(
-                    label = { Text("Misiones en Lista") },
+                    label = {
+                        Text(
+                            if (viewModel.perfilRolActual.puedePublicarCapsulas() && !viewModel.perfilRolActual.puedeEditarYEliminarPuntos())
+                                "Misiones y Cápsulas IA"
+                            else
+                                "Misiones en Lista"
+                        )
+                    },
                     icon = { Icon(Icons.Default.Place, contentDescription = null) },
                     selected = destinoActual == DestinoApp.MISIONES_LISTA,
                     onClick = {
@@ -481,7 +488,14 @@ fun ContenedorConNavegacion(
                 if (viewModel.perfilRolActual.puedeCrearPuntos()) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     NavigationDrawerItem(
-                        label = { Text("Registrar Nuevo Punto") },
+                        label = {
+                            Text(
+                                if (viewModel.perfilRolActual.puedeEditarYEliminarPuntos())
+                                    "Registrar Nuevo Punto"
+                                else
+                                    "Crear Hito y Cápsula"
+                            )
+                        },
                         icon = { Icon(Icons.Default.AddLocation, contentDescription = null) },
                         selected = destinoActual == DestinoApp.FORMULARIO_ADMIN,
                         onClick = {
@@ -658,7 +672,10 @@ fun ContenedorConNavegacion(
                         onNavegarAPuntoDetalle = { p ->
                             viewModel.puntoSeleccionado = p
                             onCambiarDestino(DestinoApp.DETALLE_PUNTO)
-                        }
+                        },
+                        onNavegarAMisiones = { onCambiarDestino(DestinoApp.MISIONES_LISTA) },
+                        onNavegarAFormularioAdmin = { onCambiarDestino(DestinoApp.FORMULARIO_ADMIN) },
+                        onNavegarARanking = { onCambiarDestino(DestinoApp.PUNTAJE_PROGRESO) }
                     )
 
                     DestinoApp.MAPA -> MapaScreen(

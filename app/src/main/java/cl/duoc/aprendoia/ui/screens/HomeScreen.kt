@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AddLocation
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -29,11 +30,14 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tour
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +58,7 @@ import cl.duoc.aprendoia.ui.components.animacionReboteInfinito
 import cl.duoc.aprendoia.ui.theme.AmarilloPuntos
 import cl.duoc.aprendoia.ui.theme.AzulPrimario
 import cl.duoc.aprendoia.ui.theme.AzulSecundario
+import cl.duoc.aprendoia.ui.theme.MoradoIA
 import cl.duoc.aprendoia.ui.theme.VerdeCompletado
 import cl.duoc.aprendoia.ui.theme.VerdeExito
 import cl.duoc.aprendoia.viewmodel.HomeViewModel
@@ -64,9 +69,13 @@ fun HomeScreen(
     onNavegarAMapa: () -> Unit,
     onNavegarAEscanerQR: () -> Unit,
     onNavegarAColeccion: () -> Unit,
-    onNavegarAPuntoDetalle: (PuntoInteres) -> Unit
+    onNavegarAPuntoDetalle: (PuntoInteres) -> Unit,
+    onNavegarAMisiones: () -> Unit = {},
+    onNavegarAFormularioAdmin: () -> Unit = {},
+    onNavegarARanking: () -> Unit = {}
 ) {
     val usuario = viewModel.usuarioActual
+    val perfilRol = viewModel.perfilRol
     val puntosDescubiertos = viewModel.puntosDescubiertos
     val totalPuntos = viewModel.totalPuntos
     val videosVistos = viewModel.videosVistos
@@ -80,14 +89,33 @@ fun HomeScreen(
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Cabecera Saludo
+        // Cabecera Saludo y Rol activo
         item {
             Column {
-                Text(
-                    text = "¡Hola, ${usuario?.alias?.ifBlank { usuario.nombre } ?: "Jugador"}!",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    color = AzulPrimario
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "¡Hola, ${usuario?.alias?.ifBlank { usuario.nombre } ?: "Jugador"}!",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = AzulPrimario,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        color = AzulPrimario.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = perfilRol.etiqueta,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AzulPrimario,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
                 Text(
                     text = "Sigue explorando Santiago y descubriendo la IA",
                     style = MaterialTheme.typography.bodyMedium,
@@ -108,6 +136,99 @@ fun HomeScreen(
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+
+        // Panel exclusivo para roles con privilegios de gestión, creación o supervisión
+        if (perfilRol.puedeCrearPuntos() || perfilRol.puedePublicarCapsulas() || perfilRol.puedeVerRankingGrupal()) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Herramientas de ${perfilRol.etiqueta}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MoradoIA
+                        )
+                        Text(
+                            text = perfilRol.obtenerResumenPrivilegios(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        if (perfilRol.puedeCrearPuntos()) {
+                            Button(
+                                onClick = onNavegarAFormularioAdmin,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = AzulPrimario),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Default.AddLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (perfilRol.puedeEditarYEliminarPuntos())
+                                        "Registrar Nuevo Punto GPS"
+                                    else
+                                        "Crear Hito y Cápsula IA",
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        if (perfilRol.puedePublicarCapsulas()) {
+                            OutlinedButton(
+                                onClick = onNavegarAMisiones,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.PlayCircleOutline,
+                                    contentDescription = null,
+                                    tint = MoradoIA,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (perfilRol.puedeEditarYEliminarPuntos())
+                                        "Administrar Misiones y Cápsulas"
+                                    else
+                                        "Publicar y Categorizar Cápsulas IA",
+                                    color = MoradoIA,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        if (perfilRol.puedeVerRankingGrupal()) {
+                            OutlinedButton(
+                                onClick = onNavegarARanking,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.EmojiEvents,
+                                    contentDescription = null,
+                                    tint = AmarilloPuntos,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Supervisión y Ranking de Estudiantes",
+                                    color = AzulPrimario,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

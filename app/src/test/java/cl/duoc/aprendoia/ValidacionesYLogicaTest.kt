@@ -134,10 +134,10 @@ class ValidacionesYLogicaTest {
         assertTrue(supervisor is RolSupervisor)
         assertTrue(estudiante is RolEstudiante)
 
-        // Privilegios diferenciados por polimorfismo
-        assertTrue(admin.puedeCrearPuntos() && admin.puedeEditarYEliminarPuntos() && admin.puedeVerRankingGrupal())
-        assertTrue(genCont.puedeCrearPuntos() && genCont.puedePublicarCapsulas() && !genCont.puedeEditarYEliminarPuntos())
-        assertTrue(supervisor.puedeVerRankingGrupal() && !supervisor.puedeCrearPuntos() && !supervisor.puedeEditarYEliminarPuntos())
-        assertFalse(estudiante.puedeCrearPuntos() || estudiante.puedeEditarYEliminarPuntos() || estudiante.puedeVerRankingGrupal())
+        // Privilegios diferenciados por polimorfismo para los 4 roles
+        assertTrue(admin.puedeCrearPuntos() && admin.puedeEditarYEliminarPuntos() && admin.puedeVerRankingGrupal() && admin.puedePublicarCapsulas())
+        assertTrue(genCont.puedeCrearPuntos() && genCont.puedePublicarCapsulas() && !genCont.puedeEditarYEliminarPuntos() && !genCont.puedeVerRankingGrupal())
+        assertTrue(supervisor.puedeVerRankingGrupal() && !supervisor.puedeCrearPuntos() && !supervisor.puedeEditarYEliminarPuntos() && !supervisor.puedePublicarCapsulas())
+        assertFalse(estudiante.puedeCrearPuntos() || estudiante.puedeEditarYEliminarPuntos() || estudiante.puedeVerRankingGrupal() || estudiante.puedePublicarCapsulas())
     }
 }

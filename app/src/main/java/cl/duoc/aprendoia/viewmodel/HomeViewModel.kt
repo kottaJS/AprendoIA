@@ -3,6 +3,7 @@ package cl.duoc.aprendoia.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import cl.duoc.aprendoia.data.AprendoIARepository
+import cl.duoc.aprendoia.model.PerfilRol
 import cl.duoc.aprendoia.model.PuntoInteres
 import cl.duoc.aprendoia.model.Usuario
 
@@ -12,6 +13,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     val usuarioActual: Usuario?
         get() = repository.usuarioActual
+
+    val perfilRol: PerfilRol
+        get() = repository.perfilRolActual
 
     val puntosSantiago: List<PuntoInteres>
         get() = repository.puntosSantiago
