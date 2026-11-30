@@ -201,7 +201,7 @@ fun PerfilConfiguracionScreen(
                 OpcionItem(
                     icono = Icons.Default.Edit,
                     titulo = "Editar perfil",
-                    subtitulo = "Modifica tus datos de contacto en SQLite",
+                    subtitulo = "Actualiza tus datos de contacto",
                     onClick = {
                         editNombre = usuario?.nombre ?: ""
                         editEmail = usuario?.email ?: ""

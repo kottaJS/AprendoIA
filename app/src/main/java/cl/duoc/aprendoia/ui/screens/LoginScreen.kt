@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,12 +23,10 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -108,7 +105,7 @@ fun LoginScreen(
                 value = viewModel.emailOrAlias,
                 onValueChange = { viewModel.onEmailChange(it) },
                 label = { Text("Correo o Alias") },
-                placeholder = { Text("test@duocuc.cl o Admin") },
+                placeholder = { Text("estudiante@duocuc.cl") },
                 leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -122,7 +119,7 @@ fun LoginScreen(
                 value = viewModel.password,
                 onValueChange = { viewModel.onPasswordChange(it) },
                 label = { Text("Contraseña") },
-                placeholder = { Text("Contraseña") },
+                placeholder = { Text("Ingresa tu contraseña") },
                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                 trailingIcon = {
                     IconButton(onClick = { viewModel.togglePasswordVisibility() }) {
@@ -152,94 +149,41 @@ fun LoginScreen(
 
             // Botón Iniciar Sesión
             Button(
-                onClick = {
-                    if (viewModel.autenticar()) {
-                        onLoginExitoso()
-                    }
-                },
+                onClick = { viewModel.autenticar(onExito = onLoginExitoso) },
+                enabled = !viewModel.cargando,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = AzulPrimario)
             ) {
-                Text(
-                    text = "Iniciar Sesión",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
+                if (viewModel.cargando) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(22.dp)
+                    )
+                } else {
+                    Text(
+                        text = "Iniciar Sesión",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
             // Botón Registrarse
-            TextButton(onClick = onIrARegistro) {
+            TextButton(
+                onClick = onIrARegistro,
+                enabled = !viewModel.cargando
+            ) {
                 Text(
                     text = "¿No tienes cuenta? Regístrate aquí",
                     color = AzulPrimario,
                     fontWeight = FontWeight.SemiBold
                 )
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Accesos Rápidos para evaluación de roles
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Accesos rápidos de evaluación:",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.setAccesoRapido("test@duocuc.cl", "123")
-                                if (viewModel.autenticar()) onLoginExitoso()
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text("Estudiante", fontSize = 12.sp)
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.setAccesoRapido("Admin", "123")
-                                if (viewModel.autenticar()) onLoginExitoso()
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text("Admin", fontSize = 12.sp)
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.setAccesoRapido("GenCont", "123")
-                                if (viewModel.autenticar()) onLoginExitoso()
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text("Contenido", fontSize = 12.sp)
-                        }
-                    }
-                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))

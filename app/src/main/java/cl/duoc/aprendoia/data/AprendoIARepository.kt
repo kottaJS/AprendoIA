@@ -11,31 +11,46 @@ import cl.duoc.aprendoia.model.PuntoInteres
 import cl.duoc.aprendoia.model.Usuario
 import cl.duoc.aprendoia.model.VideoIA
 import cl.duoc.aprendoia.network.RetrofitClient
+import cl.duoc.aprendoia.network.dto.ActualizarPuntajeRequestDto
+import cl.duoc.aprendoia.network.dto.LoginRequestDto
 import cl.duoc.aprendoia.network.dto.PuntoInteresDto
+import cl.duoc.aprendoia.network.dto.UsuarioDto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+/**
+ * Repositorio central de Aprendo IA.
+ * Gestiona la conexión obligatoria con el microservicio Spring Boot vía Retrofit,
+ * la API externa de clima (Open-Meteo) y el caché local SQLite.
+ */
 class AprendoIARepository private constructor(context: Context) {
 
     private val dbHelper = AprendoIADbHelper(context.applicationContext)
 
-    // Lista observable de todos los usuarios
-    val usuarios = mutableStateListOf<Usuario>()
-
-    // Usuario actualmente autenticado
-    var usuarioActual by mutableStateOf<Usuario?>(null)
+    // Estado de conectividad estricta con el Backend Spring Boot
+    var backendConectado by mutableStateOf(false)
+        private set
+    var verificandoBackend by mutableStateOf(true)
+        private set
+    var errorConexionBackend by mutableStateOf<String?>(null)
+        private set
+    var detalleTecnicoError by mutableStateOf<String?>(null)
         private set
 
+    // Lista observable de todos los usuarios y puntos desde el Backend
+    val usuarios = mutableStateListOf<Usuario>()
+    val puntosSantiago = mutableStateListOf<PuntoInteres>()
+
+    // Usuario actualmente autenticado contra el Backend
+    var usuarioActual by mutableStateOf<Usuario?>(null)
+        private set
     var estaAutenticado by mutableStateOf(false)
         private set
 
-    // Puntos de interés en Santiago con estado de completitud para el usuario activo
-    val puntosSantiago = mutableStateListOf<PuntoInteres>()
-
-    // Historial y Notificaciones del usuario activo
+    // Historial y Notificaciones
     val historial = mutableStateListOf<HistorialItem>()
     val notificaciones = mutableStateListOf<NotificacionItem>()
 
@@ -47,40 +62,113 @@ class AprendoIARepository private constructor(context: Context) {
     var mensajeErrorQR by mutableStateOf<String?>(null)
     var mensajeExitoQR by mutableStateOf<String?>(null)
 
-    // Estado de sincronización
+    // Estado de sincronización y clima externo
     var sincronizando by mutableStateOf(false)
-
-    // Estado del Clima de Santiago (API Externa) y Microservicio Propio (Spring Boot)
     var climaActual by mutableStateOf("Santiago: Consultando clima...")
-    var estadoConexionBackend by mutableStateOf("Modo Local (SQLite)")
+    var estadoConexionBackend by mutableStateOf("Conectando al servidor...")
 
     init {
-        recargarUsuarios()
         recargarNotificaciones()
-        // Autenticar por defecto al primer estudiante o cliente
-        val primerUsuario = usuarios.firstOrNull { it.rol == "Cliente" } ?: usuarios.firstOrNull()
-        if (primerUsuario != null) {
-            iniciarSesionDirecto(primerUsuario)
+        verificarYSincronizarBackend()
+    }
+
+    // =========================================================================
+    // CONEXIÓN ESTRICTA Y SINCRONIZACIÓN CON BACKEND SPRING BOOT
+    // =========================================================================
+    fun verificarYSincronizarBackend(onResultado: (Boolean, String) -> Unit = { _, _ -> }) {
+        verificandoBackend = !backendConectado
+        sincronizando = true
+        errorConexionBackend = null
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val respPuntos = RetrofitClient.backendApi.obtenerPuntos()
+                val respUsuarios = RetrofitClient.backendApi.obtenerUsuarios()
+
+                if (respPuntos.isSuccessful && respPuntos.body()?.exito == true) {
+                    val puntosRemotos = respPuntos.body()?.datos.orEmpty().map { it.aModelo() }
+                    val usuariosRemotos = if (respUsuarios.isSuccessful && respUsuarios.body()?.exito == true) {
+                        respUsuarios.body()?.datos.orEmpty().map { it.aModelo() }
+                    } else {
+                        emptyList()
+                    }
+
+                    // Persistir copia espejo en SQLite local sin pisar la fuente remota
+                    puntosRemotos.forEach { dbHelper.insertarPunto(it) }
+
+                    withContext(Dispatchers.Main) {
+                        puntosSantiago.clear()
+                        puntosSantiago.addAll(puntosRemotos)
+                        puntoSeleccionado = puntosSantiago.firstOrNull { it.id == puntoSeleccionado?.id }
+                            ?: puntosSantiago.firstOrNull { it.nombre.contains("Moneda", ignoreCase = true) }
+                            ?: puntosSantiago.firstOrNull()
+
+                        if (usuariosRemotos.isNotEmpty()) {
+                            usuarios.clear()
+                            usuarios.addAll(usuariosRemotos)
+                            usuarioActual?.let { actual ->
+                                usuarioActual = usuariosRemotos.firstOrNull {
+                                    it.id == actual.id || it.email.equals(actual.email, ignoreCase = true)
+                                } ?: actual
+                            }
+                        }
+
+                        backendConectado = true
+                        verificandoBackend = false
+                        sincronizando = false
+                        errorConexionBackend = null
+                        detalleTecnicoError = null
+                        estadoConexionBackend = "Conectado (${puntosRemotos.size} hitos)"
+                        onResultado(true, "Conectado al Backend Spring Boot")
+                    }
+
+                    consultarClimaExterno()
+                } else {
+                    val codigo = respPuntos.code()
+                    withContext(Dispatchers.Main) {
+                        marcarDesconexionBackend("Respuesta HTTP $codigo del servidor")
+                        onResultado(false, "El servidor respondió con código $codigo")
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    marcarDesconexionBackend(e.localizedMessage ?: e.javaClass.simpleName)
+                    onResultado(false, "No se pudo conectar al Backend: ${e.message}")
+                }
+            }
         }
-        consultarClimaExterno()
-        sincronizarConBackend()
+    }
+
+    private fun marcarDesconexionBackend(detalle: String?) {
+        backendConectado = false
+        verificandoBackend = false
+        sincronizando = false
+        errorConexionBackend = "La aplicación no se puede usar porque no está conectada al servidor Backend."
+        detalleTecnicoError = detalle ?: "No se pudo establecer comunicación con Spring Boot"
+        estadoConexionBackend = "Sin conexión al Backend"
     }
 
     fun recargarUsuarios() {
-        usuarios.clear()
-        usuarios.addAll(dbHelper.obtenerTodosLosUsuarios())
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val resp = RetrofitClient.backendApi.obtenerUsuarios()
+                if (resp.isSuccessful && resp.body()?.exito == true) {
+                    val remotos = resp.body()?.datos.orEmpty().map { it.aModelo() }
+                    withContext(Dispatchers.Main) {
+                        usuarios.clear()
+                        usuarios.addAll(remotos)
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    marcarDesconexionBackend(e.localizedMessage)
+                }
+            }
+        }
     }
 
     fun recargarPuntos() {
-        puntosSantiago.clear()
-        val lista = dbHelper.obtenerTodosLosPuntos(usuarioActual?.id)
-        puntosSantiago.addAll(lista)
-
-        puntoSeleccionado = if (puntoSeleccionado != null) {
-            lista.firstOrNull { it.id == puntoSeleccionado?.id }
-        } else {
-            lista.firstOrNull { it.nombre.contains("Moneda", ignoreCase = true) } ?: lista.firstOrNull()
-        }
+        verificarYSincronizarBackend()
     }
 
     fun recargarHistorial() {
@@ -100,64 +188,72 @@ class AprendoIARepository private constructor(context: Context) {
     }
 
     // =========================================================================
-    // AUTENTICACIÓN Y SESIÓN
+    // AUTENTICACIÓN, REGISTRO Y PERFIL CONTRA BACKEND REST
     // =========================================================================
-    fun iniciarSesion(emailOrAlias: String, clave: String): Boolean {
-        val entrada = emailOrAlias.trim()
-        val user = usuarios.firstOrNull {
-            it.email.equals(entrada, ignoreCase = true) ||
-            it.alias.equals(entrada, ignoreCase = true) ||
-            (entrada.equals("Admin", ignoreCase = true) && it.rol == "Admin") ||
-            (entrada.equals("GenCont", ignoreCase = true) && it.rol == "GenCont") ||
-            (entrada.equals("Estudiante", ignoreCase = true) && it.rol == "Cliente")
-        }
-
-        if (user != null) {
-            if (user.password == clave.trim() || clave.trim() == "123") {
-                iniciarSesionDirecto(user)
-                return true
+    fun iniciarSesionBackend(
+        emailOrAlias: String,
+        clave: String,
+        onResultado: (Boolean, String?) -> Unit
+    ) {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val resp = RetrofitClient.backendApi.login(
+                    LoginRequestDto(emailOrAlias.trim(), clave.trim())
+                )
+                if (resp.isSuccessful && resp.body()?.exito == true && resp.body()?.datos != null) {
+                    val usuarioRemoto = resp.body()!!.datos!!.aModelo()
+                    dbHelper.guardarOActualizarUsuario(usuarioRemoto)
+                    withContext(Dispatchers.Main) {
+                        iniciarSesionDirecto(usuarioRemoto)
+                        onResultado(true, null)
+                    }
+                } else {
+                    val mensajeError = extraerMensajeErrorHttp(
+                        resp.errorBody()?.string(),
+                        resp.body()?.mensaje ?: "Credenciales inválidas. Verifica correo/alias y clave"
+                    )
+                    withContext(Dispatchers.Main) {
+                        onResultado(false, mensajeError)
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    marcarDesconexionBackend(e.localizedMessage)
+                    onResultado(false, "Sin conexión con el servidor Backend")
+                }
             }
-            return false
-        } else {
-            // Si no existe, registrar automáticamente como nuevo jugador
-            return registrarNuevoJugador(
-                nombre = if (entrada.contains("@")) entrada.substringBefore("@") else entrada,
-                email = if (entrada.contains("@")) entrada else "$entrada@duocuc.cl",
-                telefono = "+56 9 1234 5678",
-                clave = clave.trim().ifBlank { "123" },
-                direccion = "Santiago Centro",
-                avatar = "avatar_1"
-            )
         }
     }
 
     fun iniciarSesionDirecto(usuario: Usuario) {
         usuarioActual = usuario
         estaAutenticado = true
-        recargarPuntos()
         recargarHistorial()
+        verificarYSincronizarBackend()
     }
 
     fun cerrarSesion() {
         usuarioActual = null
         estaAutenticado = false
-        puntosSantiago.clear()
         historial.clear()
-        puntoSeleccionado = null
         videoQREscaneado = null
     }
 
-    fun registrarNuevoJugador(
+    fun registrarJugadorBackend(
         nombre: String,
         email: String,
         telefono: String,
         clave: String,
         direccion: String,
-        avatar: String
-    ): Boolean {
-        if (nombre.isBlank() || email.isBlank() || clave.isBlank()) return false
+        avatar: String,
+        onResultado: (Boolean, String?) -> Unit
+    ) {
+        if (nombre.isBlank() || email.isBlank() || clave.isBlank()) {
+            onResultado(false, "Completa todos los campos obligatorios")
+            return
+        }
 
-        val nuevo = Usuario(
+        val dto = UsuarioDto(
             email = email.trim(),
             nombre = nombre.trim(),
             alias = nombre.trim().substringBefore(" "),
@@ -169,16 +265,33 @@ class AprendoIARepository private constructor(context: Context) {
             puntaje = 0,
             qrEncontrados = 0
         )
-        val id = dbHelper.insertarUsuario(nuevo)
-        if (id > 0) {
-            recargarUsuarios()
-            val registrado = dbHelper.obtenerUsuarioPorId(id.toInt())
-            if (registrado != null) {
-                iniciarSesionDirecto(registrado)
-                return true
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val resp = RetrofitClient.backendApi.registrarUsuario(dto)
+                if (resp.isSuccessful && resp.body()?.exito == true && resp.body()?.datos != null) {
+                    val registrado = resp.body()!!.datos!!.aModelo()
+                    dbHelper.guardarOActualizarUsuario(registrado)
+                    withContext(Dispatchers.Main) {
+                        iniciarSesionDirecto(registrado)
+                        onResultado(true, null)
+                    }
+                } else {
+                    val msg = extraerMensajeErrorHttp(
+                        resp.errorBody()?.string(),
+                        "No se pudo registrar el usuario en el servidor"
+                    )
+                    withContext(Dispatchers.Main) {
+                        onResultado(false, msg)
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    marcarDesconexionBackend(e.localizedMessage)
+                    onResultado(false, "Sin conexión con el servidor Backend")
+                }
             }
         }
-        return false
     }
 
     fun actualizarPerfil(
@@ -186,158 +299,205 @@ class AprendoIARepository private constructor(context: Context) {
         email: String,
         telefono: String,
         direccion: String,
-        avatar: String
+        avatar: String,
+        onResultado: (Boolean, String?) -> Unit = { _, _ -> }
     ): Boolean {
         val actual = usuarioActual ?: return false
-        val modificado = actual.copy(
-            nombre = nombre.trim(),
+        val dto = UsuarioDto(
+            id = actual.id.toLong(),
             email = email.trim(),
+            nombre = nombre.trim(),
+            alias = actual.alias,
             telefono = telefono.trim(),
             direccion = direccion.trim(),
-            avatar = avatar
+            avatar = avatar,
+            rol = actual.rol,
+            puntaje = actual.puntaje,
+            qrEncontrados = actual.qrEncontrados
         )
-        val rows = dbHelper.actualizarUsuario(modificado)
-        if (rows > 0) {
-            usuarioActual = modificado
-            recargarUsuarios()
-            return true
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val resp = RetrofitClient.backendApi.actualizarPerfil(actual.id.toLong(), dto)
+                if (resp.isSuccessful && resp.body()?.exito == true && resp.body()?.datos != null) {
+                    val actualizado = resp.body()!!.datos!!.aModelo()
+                    dbHelper.guardarOActualizarUsuario(actualizado)
+                    withContext(Dispatchers.Main) {
+                        usuarioActual = actualizado
+                        val idx = usuarios.indexOfFirst { it.id == actualizado.id }
+                        if (idx >= 0) usuarios[idx] = actualizado
+                        onResultado(true, null)
+                    }
+                } else {
+                    val msg = extraerMensajeErrorHttp(resp.errorBody()?.string(), "No se pudo actualizar el perfil")
+                    withContext(Dispatchers.Main) { onResultado(false, msg) }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    marcarDesconexionBackend(e.localizedMessage)
+                    onResultado(false, "Sin conexión con el servidor Backend")
+                }
+            }
         }
-        return false
+        return true
     }
 
     fun eliminarJugador(usuarioId: Int): Boolean {
         if (usuarioActual?.rol != "Admin") return false
         val rows = dbHelper.eliminarUsuario(usuarioId)
         if (rows > 0) {
-            recargarUsuarios()
+            usuarios.removeAll { it.id == usuarioId }
             return true
         }
         return false
     }
 
     // =========================================================================
-    // PROCESAMIENTO QR, SELFIES Y RECOMPENSAS
+    // PROCESAMIENTO QR, SELFIES Y RECOMPENSAS CON PERSISTENCIA EN BACKEND
     // =========================================================================
     fun procesarContenidoQR(rawText: String, puntoIdSugerido: Int? = null): Boolean {
         mensajeErrorQR = null
         mensajeExitoQR = null
 
         val uId = usuarioActual?.id ?: return false
+        val texto = rawText.trim()
+
+        val puntoEncontrado = resolverPuntoDesdeQR(texto, puntoIdSugerido)
+        if (puntoEncontrado == null) {
+            mensajeErrorQR = "Código QR no reconocido en la red de Santiago"
+            return false
+        }
+
+        puntoSeleccionado = puntoEncontrado
+        videoQREscaneado = VideoIA(
+            titulo = puntoEncontrado.videoTitulo.ifBlank { puntoEncontrado.nombre },
+            descripcion = puntoEncontrado.descripcion,
+            url = puntoEncontrado.urlVideo
+        )
+
+        val yaDescubierto = puntoEncontrado.completada
+        if (yaDescubierto) {
+            mensajeExitoQR = "¡Ya habías descubierto este punto! Puedes volver a ver el video."
+        } else {
+            val puntosGanados = puntoEncontrado.puntosRecompensa
+            dbHelper.registrarDescubrimiento(uId, puntoEncontrado.id, puntosGanados = puntosGanados)
+            sincronizarCompletitudConBackend(
+                punto = puntoEncontrado,
+                usuarioId = uId,
+                puntosGanados = puntosGanados,
+                esSelfie = false
+            )
+            recargarHistorial()
+            mensajeExitoQR = "¡QR validado con éxito! (+$puntosGanados puntos)"
+        }
+        return true
+    }
+
+    private fun resolverPuntoDesdeQR(texto: String, puntoIdSugerido: Int?): PuntoInteres? {
+        val porCodigoDirecto = puntosSantiago.firstOrNull {
+            it.codigoQR.equals(texto, ignoreCase = true)
+        }
+        if (porCodigoDirecto != null) return porCodigoDirecto
 
         return try {
-            val json = JSONObject(rawText.trim())
+            val json = JSONObject(texto)
             val titulo = json.optString("titulo").ifBlank {
-                json.optString("lugar").ifBlank {
-                    json.optString("nombre", "")
-                }
+                json.optString("lugar").ifBlank { json.optString("nombre", "") }
             }
-            val descripcion = json.optString("descripcion").ifBlank {
-                "Cápsula educativa de Inteligencia Artificial en Santiago."
-            }
-            val url = json.optString("url").ifBlank {
-                "https://www.youtube.com/shorts/sample1"
-            }
-
-            val puntoEncontrado = puntosSantiago.firstOrNull {
-                it.codigoQR.equals(rawText.trim(), ignoreCase = true) ||
-                it.nombre.contains(titulo, ignoreCase = true) ||
+            puntosSantiago.firstOrNull {
+                (titulo.isNotBlank() && it.nombre.contains(titulo, ignoreCase = true)) ||
                 (puntoIdSugerido != null && it.id == puntoIdSugerido)
-            } ?: puntosSantiago.firstOrNull()
-
-            if (puntoEncontrado != null) {
-                puntoSeleccionado = puntoEncontrado
-                videoQREscaneado = VideoIA(
-                    titulo = puntoEncontrado.videoTitulo.ifBlank { titulo },
-                    descripcion = puntoEncontrado.descripcion.ifBlank { descripcion },
-                    url = puntoEncontrado.urlVideo.ifBlank { url }
-                )
-
-                val yaDescubierto = dbHelper.esPuntoDescubiertoPorUsuario(uId, puntoEncontrado.id)
-                if (yaDescubierto) {
-                    mensajeExitoQR = "¡Ya habías descubierto este punto! Puedes volver a ver el video."
-                } else {
-                    dbHelper.registrarDescubrimiento(uId, puntoEncontrado.id, puntosGanados = 10)
-                    usuarioActual = dbHelper.obtenerUsuarioPorId(uId)
-                    recargarPuntos()
-                    recargarHistorial()
-                    recargarUsuarios()
-                    mensajeExitoQR = "¡QR encontrado con éxito! (+10 puntos)"
-
-                    // Sincronizar en tiempo real con Spring Boot (PATCH completar punto y PUT puntaje)
-                    CoroutineScope(Dispatchers.IO).launch {
-                        try {
-                            RetrofitClient.backendApi.completarPunto(puntoEncontrado.id.toLong(), false)
-                            RetrofitClient.backendApi.actualizarPuntaje(
-                                uId.toLong(),
-                                mapOf("puntosGanados" to 10, "incrementoQr" to true)
-                            )
-                        } catch (_: Exception) {}
-                    }
-                }
-                true
-            } else {
-                mensajeErrorQR = "Código QR no reconocido en la red de Santiago"
-                false
             }
-        } catch (e: Exception) {
-            val puntoPorCodigo = puntosSantiago.firstOrNull { it.codigoQR.equals(rawText.trim(), ignoreCase = true) }
-            if (puntoPorCodigo != null) {
-                puntoSeleccionado = puntoPorCodigo
-                videoQREscaneado = VideoIA(puntoPorCodigo.videoTitulo, puntoPorCodigo.descripcion, puntoPorCodigo.urlVideo)
-                val yaDescubierto = dbHelper.esPuntoDescubiertoPorUsuario(uId, puntoPorCodigo.id)
-                if (!yaDescubierto) {
-                    dbHelper.registrarDescubrimiento(uId, puntoPorCodigo.id, puntosGanados = 10)
-                    usuarioActual = dbHelper.obtenerUsuarioPorId(uId)
-                    recargarPuntos()
-                    recargarHistorial()
-                    recargarUsuarios()
-                    mensajeExitoQR = "¡QR encontrado con éxito! (+10 puntos)"
-
-                    // Sincronizar en tiempo real con Spring Boot
-                    CoroutineScope(Dispatchers.IO).launch {
-                        try {
-                            RetrofitClient.backendApi.completarPunto(puntoPorCodigo.id.toLong(), false)
-                            RetrofitClient.backendApi.actualizarPuntaje(
-                                uId.toLong(),
-                                mapOf("puntosGanados" to 10, "incrementoQr" to true)
-                            )
-                        } catch (_: Exception) {}
-                    }
-                }
-                true
+        } catch (_: Exception) {
+            if (puntoIdSugerido != null) {
+                puntosSantiago.firstOrNull { it.id == puntoIdSugerido }
             } else {
-                mensajeErrorQR = "El código QR leído no contiene un formato válido"
-                false
+                null
             }
         }
     }
 
     fun registrarSelfie(puntoId: Int, uriFoto: String?): Boolean {
         val uId = usuarioActual?.id ?: return false
-        val exito = dbHelper.registrarDescubrimiento(uId, puntoId, puntosGanados = 10, selfieTomada = true, selfieUri = uriFoto)
-        if (exito) {
-            usuarioActual = dbHelper.obtenerUsuarioPorId(uId)
-            recargarPuntos()
-            recargarHistorial()
-            recargarUsuarios()
+        val punto = puntosSantiago.firstOrNull { it.id == puntoId } ?: return false
 
-            // Sincronizar selfie en tiempo real con Spring Boot
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    RetrofitClient.backendApi.completarPunto(puntoId.toLong(), selfie = true)
-                } catch (_: Exception) {}
+        dbHelper.registrarDescubrimiento(
+            uId,
+            puntoId,
+            puntosGanados = 100,
+            selfieTomada = true,
+            selfieUri = uriFoto
+        )
+        sincronizarCompletitudConBackend(
+            punto = punto,
+            usuarioId = uId,
+            puntosGanados = 100,
+            esSelfie = true
+        )
+        recargarHistorial()
+        return true
+    }
+
+    private fun sincronizarCompletitudConBackend(
+        punto: PuntoInteres,
+        usuarioId: Int,
+        puntosGanados: Int,
+        esSelfie: Boolean
+    ) {
+        // Actualizar estado optimista en memoria mientras responde Spring Boot
+        val idx = puntosSantiago.indexOfFirst { it.id == punto.id }
+        if (idx >= 0) {
+            val actualizadoLocal = puntosSantiago[idx].copy(
+                completada = true,
+                selfieTomada = puntosSantiago[idx].selfieTomada || esSelfie
+            )
+            puntosSantiago[idx] = actualizadoLocal
+            if (puntoSeleccionado?.id == punto.id) puntoSeleccionado = actualizadoLocal
+        }
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val respPunto = RetrofitClient.backendApi.completarPunto(punto.id.toLong(), selfie = esSelfie)
+                val respPuntaje = RetrofitClient.backendApi.actualizarPuntaje(
+                    usuarioId.toLong(),
+                    ActualizarPuntajeRequestDto(
+                        puntosGanados = puntosGanados,
+                        incrementoQr = !esSelfie
+                    )
+                )
+
+                withContext(Dispatchers.Main) {
+                    if (respPunto.isSuccessful && respPunto.body()?.datos != null) {
+                        val remoto = respPunto.body()!!.datos!!.aModelo()
+                        val i = puntosSantiago.indexOfFirst { it.id == remoto.id }
+                        if (i >= 0) puntosSantiago[i] = remoto
+                        if (puntoSeleccionado?.id == remoto.id) puntoSeleccionado = remoto
+                    }
+                    if (respPuntaje.isSuccessful && respPuntaje.body()?.datos != null) {
+                        val userRemoto = respPuntaje.body()!!.datos!!.aModelo()
+                        usuarioActual = userRemoto
+                        val uIdx = usuarios.indexOfFirst { it.id == userRemoto.id }
+                        if (uIdx >= 0) usuarios[uIdx] = userRemoto
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    marcarDesconexionBackend(e.localizedMessage)
+                }
             }
         }
-        return exito
     }
 
     fun marcarVideoVisto(puntoId: Int): Boolean {
         val uId = usuarioActual?.id ?: return false
         val exito = dbHelper.marcarVideoVisto(uId, puntoId)
-        if (exito) {
-            recargarPuntos()
-            recargarHistorial()
+        val idx = puntosSantiago.indexOfFirst { it.id == puntoId }
+        if (idx >= 0) {
+            val actualizado = puntosSantiago[idx].copy(videoVisto = true)
+            puntosSantiago[idx] = actualizado
+            if (puntoSeleccionado?.id == puntoId) puntoSeleccionado = actualizado
         }
+        recargarHistorial()
         return exito
     }
 
@@ -347,42 +507,62 @@ class AprendoIARepository private constructor(context: Context) {
         mensajeExitoQR = null
     }
 
-    fun guardarPuntoTerreno(nuevoPunto: PuntoInteres): Boolean {
-        val insertado = dbHelper.insertarPunto(nuevoPunto)
-        if (insertado) {
-            recargarPuntos()
-            // Sincronizar de forma asíncrona con el microservicio Spring Boot (Persistencia Remota)
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val dto = PuntoInteresDto(
-                        nombre = nuevoPunto.nombre,
-                        descripcion = nuevoPunto.descripcion,
-                        comuna = nuevoPunto.comuna,
-                        latitud = nuevoPunto.latitud,
-                        longitud = nuevoPunto.longitud,
-                        categoriaIA = nuevoPunto.categoriaIA,
-                        puntosRecompensa = nuevoPunto.puntosRecompensa,
-                        codigoQR = nuevoPunto.codigoQR,
-                        videoTitulo = nuevoPunto.videoTitulo,
-                        videoTema = nuevoPunto.videoTema
-                    )
-                    val respuesta = RetrofitClient.backendApi.crearPunto(dto)
-                    if (respuesta.isSuccessful && respuesta.body()?.exito == true) {
-                        withContext(Dispatchers.Main) {
-                            estadoConexionBackend = "Punto sincronizado con Spring Boot exitosamente"
-                        }
-                    }
-                } catch (e: Exception) {
+    // =========================================================================
+    // CREACIÓN DE PUNTOS EN TERRENO DIRECTO CONTRA BACKEND
+    // =========================================================================
+    fun guardarPuntoTerrenoBackend(
+        nuevoPunto: PuntoInteres,
+        onResultado: (Boolean, String?) -> Unit
+    ) {
+        val dto = PuntoInteresDto(
+            nombre = nuevoPunto.nombre,
+            descripcion = nuevoPunto.descripcion,
+            comuna = nuevoPunto.comuna,
+            latitud = nuevoPunto.latitud,
+            longitud = nuevoPunto.longitud,
+            categoriaIA = nuevoPunto.categoriaIA,
+            puntosRecompensa = nuevoPunto.puntosRecompensa,
+            codigoQR = nuevoPunto.codigoQR,
+            urlVideo = nuevoPunto.urlVideo,
+            videoTitulo = nuevoPunto.videoTitulo,
+            videoTema = nuevoPunto.videoTema,
+            distanciaAprox = nuevoPunto.distanciaAprox,
+            esHitoTuristico = nuevoPunto.esHitoTuristico
+        )
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val respuesta = RetrofitClient.backendApi.crearPunto(dto)
+                if (respuesta.isSuccessful && respuesta.body()?.exito == true && respuesta.body()?.datos != null) {
+                    val guardado = respuesta.body()!!.datos!!.aModelo()
+                    dbHelper.insertarPunto(guardado)
                     withContext(Dispatchers.Main) {
-                        estadoConexionBackend = "Guardado local en SQLite (Servidor offline)"
+                        puntosSantiago.add(guardado)
+                        puntoSeleccionado = guardado
+                        estadoConexionBackend = "Conectado (${puntosSantiago.size} hitos)"
+                        onResultado(true, null)
+                    }
+                } else {
+                    val msg = extraerMensajeErrorHttp(
+                        respuesta.errorBody()?.string(),
+                        "No se pudo guardar el punto en el servidor"
+                    )
+                    withContext(Dispatchers.Main) {
+                        onResultado(false, msg)
                     }
                 }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    marcarDesconexionBackend(e.localizedMessage)
+                    onResultado(false, "Sin conexión con el servidor Backend")
+                }
             }
-            return true
         }
-        return false
     }
 
+    // =========================================================================
+    // API EXTERNA PÚBLICA (OPEN-METEO CLIMA SANTIAGO)
+    // =========================================================================
     fun consultarClimaExterno() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -390,80 +570,78 @@ class AprendoIARepository private constructor(context: Context) {
                 if (respuesta.isSuccessful) {
                     val temp = respuesta.body()?.currentWeather?.temperature
                     val viento = respuesta.body()?.currentWeather?.windspeed
-                    withContext(Dispatchers.Main) {
-                        climaActual = "Santiago: ${temp}°C • Viento: ${viento} km/h"
+                    if (temp != null) {
+                        withContext(Dispatchers.Main) {
+                            climaActual = "Santiago: ${temp}°C • Viento: ${viento ?: 0.0} km/h"
+                        }
+                        return@launch
                     }
                 }
-            } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    climaActual = "Santiago: 22.5°C • Despejado"
+                    climaActual = "Clima de Santiago no disponible"
                 }
-            }
-        }
-    }
-
-    fun sincronizarConBackend(onResultado: (Boolean, String) -> Unit = { _, _ -> }) {
-        sincronizando = true
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val respuesta = RetrofitClient.backendApi.obtenerPuntos()
-                if (respuesta.isSuccessful && respuesta.body()?.exito == true) {
-                    val puntosRemotos = respuesta.body()?.datos ?: emptyList()
-                    for (p in puntosRemotos) {
-                        val localPunto = PuntoInteres(
-                            id = p.id?.toInt() ?: 0,
-                            nombre = p.nombre,
-                            descripcion = p.descripcion ?: "",
-                            comuna = p.comuna ?: "Santiago Centro",
-                            latitud = p.latitud,
-                            longitud = p.longitud,
-                            categoriaIA = p.categoriaIA ?: "General",
-                            puntosRecompensa = p.puntosRecompensa ?: 10,
-                            completada = p.completada ?: false,
-                            codigoQR = p.codigoQR ?: "QR-REMOTO",
-                            urlVideo = p.urlVideo ?: "https://www.youtube.com/shorts/dQw4w9WgXcQ",
-                            videoTitulo = p.videoTitulo ?: "",
-                            videoTema = p.videoTema ?: "",
-                            distanciaAprox = p.distanciaAprox ?: "250 m",
-                            esHitoTuristico = p.esHitoTuristico ?: true
-                        )
-                        dbHelper.insertarPunto(localPunto)
-                    }
-                    withContext(Dispatchers.Main) {
-                        recargarPuntos()
-                        sincronizando = false
-                        estadoConexionBackend = "Sincronizado con Spring Boot (${puntosRemotos.size} hitos)"
-                        onResultado(true, "Datos sincronizados con éxito desde Spring Boot")
-                    }
-                } else {
-                    withContext(Dispatchers.Main) {
-                        sincronizando = false
-                        estadoConexionBackend = "Backend no disponible, usando SQLite local"
-                        onResultado(false, "No se pudo obtener datos del microservicio")
-                    }
-                }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 withContext(Dispatchers.Main) {
-                    sincronizando = false
-                    estadoConexionBackend = "Modo Offline (SQLite)"
-                    onResultado(false, "Servidor no alcanzado: ${e.message}")
+                    climaActual = "Clima de Santiago no disponible"
                 }
             }
         }
     }
 
     fun sincronizarDatos() {
-        sincronizando = true
-        recargarPuntos()
-        recargarUsuarios()
-        recargarHistorial()
-        recargarNotificaciones()
-        consultarClimaExterno()
-        sincronizarConBackend()
+        verificarYSincronizarBackend()
     }
 
     fun finalizarSincronizacion() {
         sincronizando = false
+    }
+
+    // =========================================================================
+    // HELPERS PRIVADOS DE MAPEO Y PARSEO DE ERRORES
+    // =========================================================================
+    private fun PuntoInteresDto.aModelo(): PuntoInteres = PuntoInteres(
+        id = id?.toInt() ?: 0,
+        nombre = nombre,
+        descripcion = descripcion ?: "",
+        comuna = comuna ?: "Santiago Centro",
+        latitud = latitud,
+        longitud = longitud,
+        categoriaIA = categoriaIA ?: "General",
+        puntosRecompensa = puntosRecompensa ?: 10,
+        completada = completada ?: false,
+        codigoQR = codigoQR ?: "QR-SANTIAGO-${id ?: 0}",
+        selfieTomada = selfieTomada ?: false,
+        selfieUri = selfieUri,
+        urlVideo = urlVideo ?: "https://www.youtube.com/watch?v=aircAruvnKk",
+        videoTitulo = videoTitulo ?: nombre,
+        videoTema = videoTema ?: (categoriaIA ?: "IA"),
+        distanciaAprox = distanciaAprox ?: "250 m",
+        esHitoTuristico = esHitoTuristico ?: true,
+        videoVisto = videoVisto ?: false
+    )
+
+    private fun UsuarioDto.aModelo(): Usuario = Usuario(
+        id = id?.toInt() ?: 0,
+        email = email,
+        nombre = nombre,
+        alias = alias ?: nombre.substringBefore(" "),
+        password = password ?: "",
+        telefono = telefono ?: "+56 9 1234 5678",
+        direccion = direccion ?: "Santiago Centro",
+        avatar = avatar ?: "avatar_1",
+        rol = rol ?: "Cliente",
+        puntaje = puntaje ?: 0,
+        qrEncontrados = qrEncontrados ?: 0
+    )
+
+    private fun extraerMensajeErrorHttp(errorJson: String?, defecto: String): String {
+        if (errorJson.isNullOrBlank()) return defecto
+        return try {
+            val obj = JSONObject(errorJson)
+            obj.optString("mensaje").ifBlank { defecto }
+        } catch (_: Exception) {
+            defecto
+        }
     }
 
     companion object {
@@ -472,7 +650,7 @@ class AprendoIARepository private constructor(context: Context) {
 
         fun getInstance(context: Context): AprendoIARepository {
             return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: AprendoIARepository(context.applicationContext).also { INSTANCE = it }
+                INSTANCE ?: AprendoIARepository(context).also { INSTANCE = it }
             }
         }
     }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -93,7 +95,7 @@ fun FormularioScreen(
         )
 
         Text(
-            text = "Captura las coordenadas en terreno y registra nuevos puntos para la persistencia local en SQLite.",
+            text = "Captura las coordenadas en terreno y registra nuevos puntos de interés en la plataforma.",
             style = MaterialTheme.typography.bodyMedium,
             color = Color.Gray
         )
@@ -259,11 +261,9 @@ fun FormularioScreen(
 
                 Button(
                     onClick = {
-                        val guardado = viewModel.guardarPuntoTerreno()
-                        if (guardado) {
-                            onRegistroCompletado()
-                        }
+                        viewModel.guardarPuntoTerreno(onExito = onRegistroCompletado)
                     },
+                    enabled = !viewModel.guardando,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -271,12 +271,20 @@ fun FormularioScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = AzulPrimario),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(Icons.Default.Check, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Guardar en SQLite",
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (viewModel.guardando) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    } else {
+                        Icon(Icons.Default.Check, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Guardar Punto",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

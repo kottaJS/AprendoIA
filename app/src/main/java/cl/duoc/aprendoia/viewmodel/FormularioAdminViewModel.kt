@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import cl.duoc.aprendoia.data.AprendoIARepository
 import cl.duoc.aprendoia.model.PuntoInteres
+import cl.duoc.aprendoia.util.Validadores
 import java.util.Locale
 
 class FormularioAdminViewModel(application: Application) : AndroidViewModel(application) {
@@ -19,8 +20,9 @@ class FormularioAdminViewModel(application: Application) : AndroidViewModel(appl
     var formLatitud by mutableStateOf("-33.4475")
     var formLongitud by mutableStateOf("-70.6558")
     var formDescripcion by mutableStateOf("")
-    var formUrlVideo by mutableStateOf("https://www.youtube.com/shorts/sample1")
+    var formUrlVideo by mutableStateOf("https://www.youtube.com/watch?v=aircAruvnKk")
     var formVideoTitulo by mutableStateOf("")
+    var guardando by mutableStateOf(false)
 
     var formErrorNombre by mutableStateOf<String?>(null)
     var formErrorDescripcion by mutableStateOf<String?>(null)
@@ -35,56 +37,48 @@ class FormularioAdminViewModel(application: Application) : AndroidViewModel(appl
         formExitoMensaje = "Coordenadas GPS obtenidas"
     }
 
-    fun guardarPuntoTerreno(): Boolean {
-        formErrorNombre = null
-        formErrorDescripcion = null
-        formErrorCoordenadas = null
+    fun guardarPuntoTerreno(onExito: () -> Unit) {
+        val validacion = Validadores.validarPuntoTerreno(formNombre, formDescripcion, formLatitud, formLongitud)
+        formErrorNombre = validacion.errorNombre
+        formErrorDescripcion = validacion.errorDescripcion
+        formErrorCoordenadas = validacion.errorCoordenadas
         formExitoMensaje = null
+        formErrorGeneral = null
 
-        if (formNombre.isBlank()) {
-            formErrorNombre = "El nombre es obligatorio"
-            return false
-        }
-        if (formDescripcion.isBlank()) {
-            formErrorDescripcion = "La descripción es obligatoria"
-            return false
-        }
+        if (!validacion.esValido) return
 
-        val lat = formLatitud.toDoubleOrNull()
-        val lon = formLongitud.toDoubleOrNull()
-        if (lat == null || lon == null) {
-            formErrorCoordenadas = "Coordenadas inválidas"
-            return false
-        }
-
+        val lat = formLatitud.toDouble()
+        val lon = formLongitud.toDouble()
         val nuevoId = (repository.puntosSantiago.maxOfOrNull { it.id } ?: 0) + 1
         val nuevoPunto = PuntoInteres(
             id = nuevoId,
             nombre = formNombre.trim(),
             descripcion = formDescripcion.trim(),
-            comuna = formComuna,
+            comuna = formComuna.trim(),
             latitud = lat,
             longitud = lon,
-            categoriaIA = formCategoria,
+            categoriaIA = formCategoria.trim(),
             puntosRecompensa = 10,
             codigoQR = "QR-SANTIAGO-$nuevoId",
-            urlVideo = formUrlVideo.trim().ifBlank { "https://www.youtube.com/shorts/sample1" },
+            urlVideo = formUrlVideo.trim().ifBlank { "https://www.youtube.com/watch?v=aircAruvnKk" },
             videoTitulo = formVideoTitulo.trim().ifBlank { formNombre.trim() },
-            videoTema = formCategoria,
+            videoTema = formCategoria.trim(),
             distanciaAprox = "100 m",
             esHitoTuristico = true
         )
 
-        val exito = repository.guardarPuntoTerreno(nuevoPunto)
-        if (exito) {
-            formNombre = ""
-            formDescripcion = ""
-            formVideoTitulo = ""
-            formExitoMensaje = "¡Punto creado exitosamente!"
-            return true
-        } else {
-            formErrorGeneral = "Error al insertar punto en base de datos"
-            return false
+        guardando = true
+        repository.guardarPuntoTerrenoBackend(nuevoPunto) { exito, mensajeError ->
+            guardando = false
+            if (exito) {
+                formNombre = ""
+                formDescripcion = ""
+                formVideoTitulo = ""
+                formExitoMensaje = "Punto guardado exitosamente"
+                onExito()
+            } else {
+                formErrorGeneral = mensajeError ?: "Error al guardar el punto en el servidor"
+            }
         }
     }
 }

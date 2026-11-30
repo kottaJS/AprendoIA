@@ -16,7 +16,7 @@ data class PuntoInteres(
     val selfieTomada: Boolean = false,
     val selfieBitmap: Bitmap? = null,
     val selfieUri: String? = null,
-    val urlVideo: String = "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+    val urlVideo: String = "https://www.youtube.com/watch?v=aircAruvnKk",
     val videoTitulo: String = "",
     val videoTema: String = "",
     val distanciaAprox: String = "250 m",

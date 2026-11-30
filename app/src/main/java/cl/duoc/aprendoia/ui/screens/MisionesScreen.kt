@@ -2,8 +2,6 @@ package cl.duoc.aprendoia.ui.screens
 
 import android.Manifest
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -113,8 +111,11 @@ fun MisionesScreen(
                                 }
                             },
                             onFailure = {
-                                val ejemplo = viewModel.obtenerJsonEjemplo(punto)
-                                viewModel.procesarContenidoQR(ejemplo, punto.id)
+                                Toast.makeText(
+                                    context,
+                                    "No se pudo iniciar el escáner QR en este dispositivo",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         )
                     },
@@ -210,33 +211,14 @@ fun TarjetaPuntoInteres(
 ) {
     val context = LocalContext.current
 
-    fun crearSelfieSimulada(): Bitmap {
-        val bitmap = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val paint = Paint().apply {
-            color = android.graphics.Color.parseColor("#1E3A8A")
-            isAntiAlias = true
-        }
-        canvas.drawCircle(60f, 60f, 55f, paint)
-        val textPaint = Paint().apply {
-            color = android.graphics.Color.WHITE
-            textSize = 24f
-            textAlign = Paint.Align.CENTER
-            isFakeBoldText = true
-        }
-        canvas.drawText("SELFIE", 60f, 68f, textPaint)
-        return bitmap
-    }
-
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicturePreview()
     ) { bitmap: Bitmap? ->
         if (bitmap != null) {
             onRegistrarSelfie(bitmap)
-            Toast.makeText(context, "Foto de validación registrada (+30 pts)", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Foto de validación registrada (+100 pts)", Toast.LENGTH_SHORT).show()
         } else {
-            val simulada = crearSelfieSimulada()
-            onRegistrarSelfie(simulada)
+            Toast.makeText(context, "Captura de selfie cancelada", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -247,12 +229,10 @@ fun TarjetaPuntoInteres(
             try {
                 cameraLauncher.launch(null)
             } catch (e: Exception) {
-                val simulada = crearSelfieSimulada()
-                onRegistrarSelfie(simulada)
+                Toast.makeText(context, "No se pudo abrir la cámara", Toast.LENGTH_SHORT).show()
             }
         } else {
-            val simulada = crearSelfieSimulada()
-            onRegistrarSelfie(simulada)
+            Toast.makeText(context, "Se requiere permiso de cámara para validar la selfie", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -394,7 +374,7 @@ fun TarjetaPuntoInteres(
                             color = AzulPrimario
                         )
                         Text(
-                            text = "+30 pts extra guardados en SQLite",
+                            text = "+30 pts extra registrados",
                             style = MaterialTheme.typography.labelSmall,
                             color = VerdeExito
                         )
@@ -431,8 +411,7 @@ fun TarjetaPuntoInteres(
                         try {
                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                         } catch (e: Exception) {
-                            val simulada = crearSelfieSimulada()
-                            onRegistrarSelfie(simulada)
+                            Toast.makeText(context, "Cámara no disponible en este dispositivo", Toast.LENGTH_SHORT).show()
                         }
                     },
                     modifier = Modifier.weight(1f),

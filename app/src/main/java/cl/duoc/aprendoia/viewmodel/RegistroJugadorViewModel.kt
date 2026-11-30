@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import cl.duoc.aprendoia.data.AprendoIARepository
+import cl.duoc.aprendoia.util.Validadores
 
 class RegistroJugadorViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -18,6 +19,7 @@ class RegistroJugadorViewModel(application: Application) : AndroidViewModel(appl
     var direccion by mutableStateOf("")
     var avatarSeleccionado by mutableStateOf("avatar_1")
     var passwordVisible by mutableStateOf(false)
+    var cargando by mutableStateOf(false)
 
     var errorNombre by mutableStateOf<String?>(null)
     var errorEmail by mutableStateOf<String?>(null)
@@ -58,37 +60,29 @@ class RegistroJugadorViewModel(application: Application) : AndroidViewModel(appl
         passwordVisible = !passwordVisible
     }
 
-    fun registrar(): Boolean {
-        var valido = true
+    fun registrar(onExito: () -> Unit) {
+        val validacion = Validadores.validarRegistro(nombre, email, password)
+        errorNombre = validacion.errorNombre
+        errorEmail = validacion.errorEmail
+        errorPassword = validacion.errorPassword
+        if (!validacion.esValido) return
 
-        if (nombre.trim().length < 3) {
-            errorNombre = "El nombre debe tener al menos 3 caracteres"
-            valido = false
-        }
-        if (email.isBlank() || !email.contains("@")) {
-            errorEmail = "Ingresa un correo institucional o personal válido"
-            valido = false
-        }
-        if (password.trim().length < 3) {
-            errorPassword = "La contraseña debe tener al menos 3 caracteres"
-            valido = false
-        }
-
-        if (!valido) return false
-
-        val exito = repository.registrarNuevoJugador(
+        cargando = true
+        errorGeneral = null
+        repository.registrarJugadorBackend(
             nombre = nombre.trim(),
             email = email.trim(),
             telefono = telefono.trim().ifBlank { "+56 9 1234 5678" },
             clave = password.trim(),
             direccion = direccion.trim().ifBlank { "Santiago Centro" },
             avatar = avatarSeleccionado
-        )
-
-        if (!exito) {
-            errorGeneral = "No se pudo registrar el usuario. El correo podría ya estar registrado."
+        ) { exito, mensajeError ->
+            cargando = false
+            if (exito) {
+                onExito()
+            } else {
+                errorGeneral = mensajeError ?: "No se pudo registrar el usuario."
+            }
         }
-
-        return exito
     }
 }

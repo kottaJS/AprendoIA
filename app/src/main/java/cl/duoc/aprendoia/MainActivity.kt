@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,7 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AddLocation
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Face
@@ -37,6 +38,11 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -66,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -73,7 +80,6 @@ import cl.duoc.aprendoia.model.PuntoInteres
 import cl.duoc.aprendoia.ui.components.animacionBalanceoInfinito
 import cl.duoc.aprendoia.ui.components.animacionLatidoInfinito
 import cl.duoc.aprendoia.ui.components.animacionRotacionInfinita
-import cl.duoc.aprendoia.ui.screens.AnimacionesScreen
 import cl.duoc.aprendoia.ui.screens.BienvenidaScreen
 import cl.duoc.aprendoia.ui.screens.ColeccionScreen
 import cl.duoc.aprendoia.ui.screens.DetallePuntoScreen
@@ -116,8 +122,7 @@ enum class DestinoApp {
     NOTIFICACIONES,          // 14. Notificaciones
     PERFIL_CONFIGURACION,    // 15. Perfil y Configuración
     MISIONES_LISTA,          // 16. Lista de misiones
-    FORMULARIO_ADMIN,        // 17. Formulario nuevo punto (Admin)
-    ANIMACIONES              // 18. Laboratorio de Animaciones (Ejemplo 106 de Clases)
+    FORMULARIO_ADMIN         // 17. Formulario nuevo punto (Admin)
 }
 
 class MainActivity : ComponentActivity() {
@@ -147,40 +152,174 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun EnrutadorPrincipal(viewModel: AprendoIAViewModel) {
-    // Si ya está autenticado, va al Dashboard; si no, empieza en Bienvenida
     var destinoActual by remember {
         mutableStateOf(if (viewModel.estaAutenticado) DestinoApp.DASHBOARD else DestinoApp.BIENVENIDA)
     }
 
-    when (destinoActual) {
-        DestinoApp.BIENVENIDA -> {
-            BienvenidaScreen(
-                onComenzar = { destinoActual = DestinoApp.LOGIN },
-                onYaTengoCuenta = { destinoActual = DestinoApp.LOGIN }
-            )
+    when {
+        viewModel.verificandoBackend -> {
+            PantallaCargandoBackend()
         }
-        DestinoApp.LOGIN -> {
-            LoginScreen(
-                onLoginExitoso = { destinoActual = DestinoApp.DASHBOARD },
-                onIrARegistro = { destinoActual = DestinoApp.REGISTRO_JUGADOR }
-            )
-        }
-        DestinoApp.REGISTRO_JUGADOR -> {
-            RegistroJugadorScreen(
-                onRegistroExitoso = { destinoActual = DestinoApp.DASHBOARD },
-                onVolver = { destinoActual = DestinoApp.LOGIN }
+        !viewModel.backendConectado -> {
+            PantallaSinBackend(
+                mensaje = viewModel.errorConexionBackend
+                    ?: "La aplicación no se puede usar porque no está conectada al servidor Backend.",
+                detalleTecnico = viewModel.detalleTecnicoError,
+                onReintentar = { viewModel.reintentarConexionBackend() }
             )
         }
         else -> {
-            // Contenedor principal con Navegación para las pantallas 4 a 18
-            ContenedorConNavegacion(
-                viewModel = viewModel,
-                destinoActual = destinoActual,
-                onCambiarDestino = { destinoActual = it },
-                onCerrarSesion = {
-                    viewModel.cerrarSesion()
-                    destinoActual = DestinoApp.LOGIN
+            when (destinoActual) {
+                DestinoApp.BIENVENIDA -> {
+                    BienvenidaScreen(
+                        onComenzar = { destinoActual = DestinoApp.LOGIN },
+                        onYaTengoCuenta = { destinoActual = DestinoApp.LOGIN }
+                    )
                 }
+                DestinoApp.LOGIN -> {
+                    LoginScreen(
+                        onLoginExitoso = { destinoActual = DestinoApp.DASHBOARD },
+                        onIrARegistro = { destinoActual = DestinoApp.REGISTRO_JUGADOR }
+                    )
+                }
+                DestinoApp.REGISTRO_JUGADOR -> {
+                    RegistroJugadorScreen(
+                        onRegistroExitoso = { destinoActual = DestinoApp.DASHBOARD },
+                        onVolver = { destinoActual = DestinoApp.LOGIN }
+                    )
+                }
+                else -> {
+                    ContenedorConNavegacion(
+                        viewModel = viewModel,
+                        destinoActual = destinoActual,
+                        onCambiarDestino = { destinoActual = it },
+                        onCerrarSesion = {
+                            viewModel.cerrarSesion()
+                            destinoActual = DestinoApp.LOGIN
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PantallaCargandoBackend() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(color = AzulPrimario)
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Conectando con el servidor...",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = AzulPrimario
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Verificando disponibilidad del servicio Backend",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun PantallaSinBackend(
+    mensaje: String,
+    detalleTecnico: String?,
+    onReintentar: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(88.dp)
+                .background(MaterialTheme.colorScheme.errorContainer, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.CloudOff,
+                contentDescription = "Sin conexión al servidor",
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(46.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(22.dp))
+
+        Text(
+            text = "Sin conexión con el servidor",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = mensaje,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
+        )
+
+        if (!detalleTecnico.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                )
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "Detalle de red",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = detalleTecnico,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(26.dp))
+
+        Button(
+            onClick = onReintentar,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = AzulPrimario)
+        ) {
+            Icon(Icons.Default.Refresh, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Reintentar conexión",
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
             )
         }
     }
@@ -262,7 +401,7 @@ fun ContenedorConNavegacion(
                 )
 
                 NavigationDrawerItem(
-                    label = { Text("Mapa de Santiago (osmdroid)") },
+                    label = { Text("Mapa de Santiago") },
                     icon = { Icon(Icons.Default.Map, contentDescription = null) },
                     selected = destinoActual == DestinoApp.MAPA,
                     onClick = {
@@ -349,24 +488,10 @@ fun ContenedorConNavegacion(
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                // Item de Animaciones
-                NavigationDrawerItem(
-                    label = { Text("Animaciones") },
-                    icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = AzulPrimario) },
-                    selected = destinoActual == DestinoApp.ANIMACIONES,
-                    onClick = {
-                        onCambiarDestino(DestinoApp.ANIMACIONES)
-                        coroutineScope.launch { drawerState.close() }
-                    },
-                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-                )
-
                 if (usuario?.rol == "Admin") {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     NavigationDrawerItem(
-                        label = { Text("Registrar Punto GPS (Admin)") },
+                        label = { Text("Registrar Nuevo Punto") },
                         icon = { Icon(Icons.Default.AddLocation, contentDescription = null) },
                         selected = destinoActual == DestinoApp.FORMULARIO_ADMIN,
                         onClick = {
@@ -414,7 +539,6 @@ fun ContenedorConNavegacion(
                                 DestinoApp.PERFIL_CONFIGURACION -> "Mi Perfil"
                                 DestinoApp.MISIONES_LISTA -> "Misiones en Santiago"
                                 DestinoApp.FORMULARIO_ADMIN -> "Nuevo Punto en Terreno"
-                                DestinoApp.ANIMACIONES -> "Animaciones"
                                 else -> "Aprendo IA"
                             },
                             style = MaterialTheme.typography.titleMedium,
@@ -641,8 +765,6 @@ fun ContenedorConNavegacion(
                     DestinoApp.FORMULARIO_ADMIN -> FormularioScreen(
                         onRegistroCompletado = { onCambiarDestino(DestinoApp.MAPA) }
                     )
-
-                    DestinoApp.ANIMACIONES -> AnimacionesScreen()
 
                     else -> Unit
                 }

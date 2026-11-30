@@ -6,14 +6,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import cl.duoc.aprendoia.data.AprendoIARepository
+import cl.duoc.aprendoia.util.Validadores
 
 class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = AprendoIARepository.getInstance(application)
 
-    var emailOrAlias by mutableStateOf("test@duocuc.cl")
-    var password by mutableStateOf("123")
+    var emailOrAlias by mutableStateOf("")
+    var password by mutableStateOf("")
     var passwordVisible by mutableStateOf(false)
+    var cargando by mutableStateOf(false)
     var errorMensaje by mutableStateOf<String?>(null)
 
     fun onEmailChange(valor: String) {
@@ -30,27 +32,22 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         passwordVisible = !passwordVisible
     }
 
-    fun autenticar(): Boolean {
-        errorMensaje = null
-        if (emailOrAlias.isBlank()) {
-            errorMensaje = "Ingresa tu correo o alias"
-            return false
-        }
-        if (password.length < 3) {
-            errorMensaje = "La contraseña debe tener al menos 3 caracteres"
-            return false
+    fun autenticar(onExito: () -> Unit) {
+        val errorLocal = Validadores.validarLogin(emailOrAlias, password)
+        if (errorLocal != null) {
+            errorMensaje = errorLocal
+            return
         }
 
-        val exito = repository.iniciarSesion(emailOrAlias, password)
-        if (!exito) {
-            errorMensaje = "Credenciales incorrectas"
-        }
-        return exito
-    }
-
-    fun setAccesoRapido(email: String, pass: String = "123") {
-        emailOrAlias = email
-        password = pass
+        cargando = true
         errorMensaje = null
+        repository.iniciarSesionBackend(emailOrAlias, password) { exito, mensajeError ->
+            cargando = false
+            if (exito) {
+                onExito()
+            } else {
+                errorMensaje = mensajeError ?: "Credenciales incorrectas"
+            }
+        }
     }
 }

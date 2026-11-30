@@ -41,7 +41,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         get() = repository.sincronizando
 
     fun sincronizarConBackend(onResultado: (Boolean, String) -> Unit = { _, _ -> }) {
-        repository.sincronizarConBackend(onResultado)
+        repository.verificarYSincronizarBackend(onResultado)
     }
 
     val desafioPunto: PuntoInteres?

@@ -22,12 +22,36 @@ data class PuntoInteresDto(
     @SerializedName("codigoQR") val codigoQR: String? = null,
     @SerializedName("selfieTomada") val selfieTomada: Boolean? = false,
     @SerializedName("selfieUri") val selfieUri: String? = null,
-    @SerializedName("urlVideo") val urlVideo: String? = "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+    @SerializedName("urlVideo") val urlVideo: String? = "https://www.youtube.com/watch?v=aircAruvnKk",
     @SerializedName("videoTitulo") val videoTitulo: String? = "",
     @SerializedName("videoTema") val videoTema: String? = "",
     @SerializedName("distanciaAprox") val distanciaAprox: String? = "250 m",
     @SerializedName("esHitoTuristico") val esHitoTuristico: Boolean? = true,
     @SerializedName("videoVisto") val videoVisto: Boolean? = false
+)
+
+data class UsuarioDto(
+    @SerializedName("id") val id: Long? = null,
+    @SerializedName("email") val email: String,
+    @SerializedName("nombre") val nombre: String,
+    @SerializedName("alias") val alias: String? = null,
+    @SerializedName("password") val password: String? = null,
+    @SerializedName("telefono") val telefono: String? = "+56 9 1234 5678",
+    @SerializedName("direccion") val direccion: String? = "Santiago Centro",
+    @SerializedName("avatar") val avatar: String? = "avatar_1",
+    @SerializedName("rol") val rol: String? = "Cliente",
+    @SerializedName("puntaje") val puntaje: Int? = 0,
+    @SerializedName("qrEncontrados") val qrEncontrados: Int? = 0
+)
+
+data class LoginRequestDto(
+    @SerializedName("emailOrAlias") val emailOrAlias: String,
+    @SerializedName("password") val password: String
+)
+
+data class ActualizarPuntajeRequestDto(
+    @SerializedName("puntosGanados") val puntosGanados: Int,
+    @SerializedName("incrementoQr") val incrementoQr: Boolean = false
 )
 
 data class ClimaResponseDto(

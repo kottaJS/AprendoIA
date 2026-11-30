@@ -49,9 +49,25 @@ class AprendoIAViewModel(application: Application) : AndroidViewModel(applicatio
     val mensajeExitoQR: String?
         get() = repository.mensajeExitoQR
 
+    val backendConectado: Boolean
+        get() = repository.backendConectado
+
+    val verificandoBackend: Boolean
+        get() = repository.verificandoBackend
+
+    val errorConexionBackend: String?
+        get() = repository.errorConexionBackend
+
+    val detalleTecnicoError: String?
+        get() = repository.detalleTecnicoError
+
     var sincronizando: Boolean
         get() = repository.sincronizando
         set(value) { repository.sincronizando = value }
+
+    fun reintentarConexionBackend() {
+        repository.verificarYSincronizarBackend()
+    }
 
     // Campos del formulario Admin de nuevo punto
     var formNombre by mutableStateOf("")
@@ -92,8 +108,12 @@ class AprendoIAViewModel(application: Application) : AndroidViewModel(applicatio
         repository.recargarNotificaciones()
     }
 
-    fun iniciarSesionConCredenciales(emailOrAlias: String, clave: String): Boolean {
-        return repository.iniciarSesion(emailOrAlias, clave)
+    fun iniciarSesionConCredenciales(
+        emailOrAlias: String,
+        clave: String,
+        onResultado: (Boolean, String?) -> Unit = { _, _ -> }
+    ) {
+        repository.iniciarSesionBackend(emailOrAlias, clave, onResultado)
     }
 
     fun iniciarSesionUsuario(usuario: Usuario) {
@@ -110,9 +130,10 @@ class AprendoIAViewModel(application: Application) : AndroidViewModel(applicatio
         telefono: String,
         clave: String,
         direccion: String,
-        avatar: String
-    ): Boolean {
-        return repository.registrarNuevoJugador(nombre, email, telefono, clave, direccion, avatar)
+        avatar: String,
+        onResultado: (Boolean, String?) -> Unit = { _, _ -> }
+    ) {
+        repository.registrarJugadorBackend(nombre, email, telefono, clave, direccion, avatar, onResultado)
     }
 
     fun actualizarPerfilActual(
@@ -160,26 +181,21 @@ class AprendoIAViewModel(application: Application) : AndroidViewModel(applicatio
         formExitoMensaje = "Coordenadas GPS obtenidas"
     }
 
-    fun guardarPuntoTerreno(): Boolean {
+    fun guardarPuntoTerreno(onResultado: (Boolean, String?) -> Unit = { _, _ -> }) {
         formErrorNombre = null
         formErrorDescripcion = null
         formErrorCoordenadas = null
         formExitoMensaje = null
 
-        if (formNombre.isBlank()) {
-            formErrorNombre = "El nombre es obligatorio"
-            return false
-        }
-        if (formDescripcion.isBlank()) {
-            formErrorDescripcion = "La descripción es obligatoria"
-            return false
-        }
-
-        val lat = formLatitud.toDoubleOrNull()
-        val lon = formLongitud.toDoubleOrNull()
-        if (lat == null || lon == null) {
-            formErrorCoordenadas = "Coordenadas inválidas"
-            return false
+        val validacion = cl.duoc.aprendoia.util.Validadores.validarPuntoTerreno(
+            formNombre, formDescripcion, formLatitud, formLongitud
+        )
+        formErrorNombre = validacion.errorNombre
+        formErrorDescripcion = validacion.errorDescripcion
+        formErrorCoordenadas = validacion.errorCoordenadas
+        if (!validacion.esValido) {
+            onResultado(false, null)
+            return
         }
 
         val nuevoId = (repository.puntosSantiago.maxOfOrNull { it.id } ?: 0) + 1
@@ -188,26 +204,28 @@ class AprendoIAViewModel(application: Application) : AndroidViewModel(applicatio
             nombre = formNombre.trim(),
             descripcion = formDescripcion.trim(),
             comuna = formComuna,
-            latitud = lat,
-            longitud = lon,
+            latitud = formLatitud.toDouble(),
+            longitud = formLongitud.toDouble(),
             categoriaIA = formCategoria,
             puntosRecompensa = 10,
             codigoQR = "QR-SANTIAGO-$nuevoId",
-            urlVideo = formUrlVideo.trim().ifBlank { "https://www.youtube.com/shorts/sample1" },
+            urlVideo = formUrlVideo.trim().ifBlank { "https://www.youtube.com/watch?v=aircAruvnKk" },
             videoTitulo = formVideoTitulo.trim().ifBlank { formNombre.trim() },
             videoTema = formCategoria,
             distanciaAprox = "100 m",
             esHitoTuristico = true
         )
 
-        val insertado = repository.guardarPuntoTerreno(nuevoPunto)
-        if (insertado) {
-            formNombre = ""
-            formDescripcion = ""
-            formVideoTitulo = ""
-            formExitoMensaje = "¡Punto creado exitosamente!"
-            return true
+        repository.guardarPuntoTerrenoBackend(nuevoPunto) { exito, error ->
+            if (exito) {
+                formNombre = ""
+                formDescripcion = ""
+                formVideoTitulo = ""
+                formExitoMensaje = "Punto creado exitosamente"
+            } else {
+                formErrorGeneral = error
+            }
+            onResultado(exito, error)
         }
-        return false
     }
 }
