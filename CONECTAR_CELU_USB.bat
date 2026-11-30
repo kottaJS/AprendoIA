@@ -23,7 +23,7 @@ echo Usando ADB: "%ADB_EXE%"
 echo.
 "%ADB_EXE%" devices
 echo.
-echo Creando tunel USB tcp:8080 -> tcp:8080...
+echo Creando tunel USB puerto 8080 hacia el PC...
 "%ADB_EXE%" reverse tcp:8080 tcp:8080
 if %errorlevel%==0 (
     echo.
