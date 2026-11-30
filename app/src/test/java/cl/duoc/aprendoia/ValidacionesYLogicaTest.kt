@@ -79,16 +79,33 @@ class ValidacionesYLogicaTest {
             device = "generic",
             product = "google_sdk"
         )
+        val urlHardwareRanchu = RetrofitClient.resolverUrlBackend(
+            fingerprint = "google/aosp_x86/generic_x86:14",
+            model = "Pixel 7",
+            brand = "google",
+            device = "panther",
+            product = "sdk_gphone",
+            hardware = "ranchu"
+        )
         val urlFisico = RetrofitClient.resolverUrlBackend(
             fingerprint = "samsung/p3sxxx/p3s:14",
             model = "SM-G998B",
             brand = "samsung",
             device = "p3s",
-            product = "p3sxxx"
+            product = "p3sxxx",
+            hardware = "exynos2100"
         )
 
         assertEquals("http://10.0.2.2:8080/", urlEmulador)
         assertEquals("http://10.0.2.2:8080/", urlGenericEmulador)
+        assertEquals("http://10.0.2.2:8080/", urlHardwareRanchu)
         assertEquals("http://127.0.0.1:8080/", urlFisico)
+    }
+
+    @Test
+    fun testCambiarUrlBasePersonalizada() {
+        RetrofitClient.actualizarUrlBase("192.168.1.7:8080")
+        assertEquals("http://192.168.1.7:8080/", RetrofitClient.urlBaseActual)
+        RetrofitClient.actualizarUrlBase("")
     }
 }

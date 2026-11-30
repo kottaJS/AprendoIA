@@ -61,12 +61,19 @@ class AprendoIAViewModel(application: Application) : AndroidViewModel(applicatio
     val detalleTecnicoError: String?
         get() = repository.detalleTecnicoError
 
+    val urlServidorActual: String
+        get() = repository.urlServidorActual
+
     var sincronizando: Boolean
         get() = repository.sincronizando
         set(value) { repository.sincronizando = value }
 
     fun reintentarConexionBackend() {
         repository.verificarYSincronizarBackend()
+    }
+
+    fun cambiarUrlServidorYReintentar(nuevaUrl: String) {
+        repository.cambiarUrlServidorYReintentar(nuevaUrl)
     }
 
     // Campos del formulario Admin de nuevo punto

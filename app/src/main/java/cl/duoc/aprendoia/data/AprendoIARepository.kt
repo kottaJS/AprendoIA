@@ -39,6 +39,8 @@ class AprendoIARepository private constructor(context: Context) {
         private set
     var detalleTecnicoError by mutableStateOf<String?>(null)
         private set
+    var urlServidorActual by mutableStateOf(RetrofitClient.urlBaseActual)
+        private set
 
     // Lista observable de todos los usuarios y puntos desde el Backend
     val usuarios = mutableStateListOf<Usuario>()
@@ -76,6 +78,7 @@ class AprendoIARepository private constructor(context: Context) {
     // CONEXIÓN ESTRICTA Y SINCRONIZACIÓN CON BACKEND SPRING BOOT
     // =========================================================================
     fun verificarYSincronizarBackend(onResultado: (Boolean, String) -> Unit = { _, _ -> }) {
+        urlServidorActual = RetrofitClient.urlBaseActual
         verificandoBackend = !backendConectado
         sincronizando = true
         errorConexionBackend = null
@@ -586,6 +589,12 @@ class AprendoIARepository private constructor(context: Context) {
                 }
             }
         }
+    }
+
+    fun cambiarUrlServidorYReintentar(nuevaUrl: String) {
+        RetrofitClient.actualizarUrlBase(nuevaUrl)
+        urlServidorActual = RetrofitClient.urlBaseActual
+        verificarYSincronizarBackend()
     }
 
     fun sincronizarDatos() {

@@ -75,7 +75,7 @@ interface ClimaExternalApi {
 }
 
 /**
- * 3. Cliente Singleton de Retrofit
+ * 3. Cliente Singleton de Retrofit con autodetección y soporte de URL configurable
  */
 object RetrofitClient {
 
@@ -88,34 +88,56 @@ object RetrofitClient {
         model: String?,
         brand: String?,
         device: String?,
-        product: String?
+        product: String?,
+        hardware: String? = null
     ): String {
         val fp = fingerprint ?: ""
         val mod = model ?: ""
         val br = brand ?: ""
         val dev = device ?: ""
         val prod = product ?: ""
+        val hw = hardware ?: ""
         val esEmulador = fp.startsWith("generic") ||
                 fp.startsWith("unknown") ||
                 fp.contains("sdk_gphone") ||
+                fp.contains("emulator", ignoreCase = true) ||
+                fp.contains("vbox", ignoreCase = true) ||
                 mod.contains("google_sdk") ||
                 mod.contains("sdk_gphone") ||
                 mod.contains("Emulator") ||
                 mod.contains("Android SDK") ||
                 dev.startsWith("emu") ||
+                hw.contains("ranchu") ||
+                hw.contains("goldfish") ||
+                hw.contains("vbox86") ||
                 (br.startsWith("generic") && dev.startsWith("generic")) ||
                 "google_sdk" == prod ||
-                prod.contains("sdk_gphone")
+                prod.contains("sdk_gphone") ||
+                prod.contains("emulator", ignoreCase = true)
         return if (esEmulador) "http://10.0.2.2:8080/" else "http://127.0.0.1:8080/"
     }
 
-    private val BACKEND_BASE_URL: String
-        get() = resolverUrlBackend(
+    private fun normalizarUrlBase(urlCruda: String): String {
+        var limpia = urlCruda.trim()
+        if (!limpia.startsWith("http://") && !limpia.startsWith("https://")) {
+            limpia = "http://$limpia"
+        }
+        if (!limpia.endsWith("/")) {
+            limpia = "$limpia/"
+        }
+        return limpia
+    }
+
+    private var urlPersonalizada: String? = null
+
+    val urlBaseActual: String
+        get() = urlPersonalizada ?: resolverUrlBackend(
             fingerprint = android.os.Build.FINGERPRINT,
             model = android.os.Build.MODEL,
             brand = android.os.Build.BRAND,
             device = android.os.Build.DEVICE,
-            product = android.os.Build.PRODUCT
+            product = android.os.Build.PRODUCT,
+            hardware = android.os.Build.HARDWARE
         )
 
     private const val EXTERNAL_API_BASE_URL = "https://api.open-meteo.com/"
@@ -130,17 +152,44 @@ object RetrofitClient {
         .readTimeout(4, TimeUnit.SECONDS)
         .build()
 
-    // Instancia para el Backend Spring Boot
-    val backendApi: AprendoIABackendApi by lazy {
-        Retrofit.Builder()
-            .baseUrl(BACKEND_BASE_URL)
-            .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-            .create(AprendoIABackendApi::class.java)
+    @Volatile
+    private var backendApiCacheUrl: String? = null
+
+    @Volatile
+    private var backendApiInstancia: AprendoIABackendApi? = null
+
+    val backendApi: AprendoIABackendApi
+        get() {
+            val destino = urlBaseActual
+            val actual = backendApiInstancia
+            if (actual != null && backendApiCacheUrl == destino) {
+                return actual
+            }
+            return synchronized(this) {
+                val recheck = backendApiInstancia
+                if (recheck != null && backendApiCacheUrl == destino) {
+                    recheck
+                } else {
+                    Retrofit.Builder()
+                        .baseUrl(destino)
+                        .client(okHttpClient)
+                        .addConverterFactory(GsonConverterFactory.create())
+                        .build()
+                        .create(AprendoIABackendApi::class.java)
+                        .also {
+                            backendApiInstancia = it
+                            backendApiCacheUrl = destino
+                        }
+                }
+            }
+        }
+
+    fun actualizarUrlBase(nuevaUrl: String) {
+        urlPersonalizada = if (nuevaUrl.isBlank()) null else normalizarUrlBase(nuevaUrl)
+        backendApiInstancia = null
+        backendApiCacheUrl = null
     }
 
-    // Instancia para la API Externa
     val climaApi: ClimaExternalApi by lazy {
         Retrofit.Builder()
             .baseUrl(EXTERNAL_API_BASE_URL)

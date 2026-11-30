@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AddLocation
@@ -55,9 +57,12 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
@@ -165,7 +170,9 @@ fun EnrutadorPrincipal(viewModel: AprendoIAViewModel) {
                 mensaje = viewModel.errorConexionBackend
                     ?: "La aplicación no se puede usar porque no está conectada al servidor Backend.",
                 detalleTecnico = viewModel.detalleTecnicoError,
-                onReintentar = { viewModel.reintentarConexionBackend() }
+                urlActual = viewModel.urlServidorActual,
+                onReintentar = { viewModel.reintentarConexionBackend() },
+                onCambiarUrl = { viewModel.cambiarUrlServidorYReintentar(it) }
             )
         }
         else -> {
@@ -236,11 +243,17 @@ private fun PantallaCargandoBackend() {
 private fun PantallaSinBackend(
     mensaje: String,
     detalleTecnico: String?,
-    onReintentar: () -> Unit
+    urlActual: String,
+    onReintentar: () -> Unit,
+    onCambiarUrl: (String) -> Unit
 ) {
+    var mostrarConfiguracion by remember { mutableStateOf(false) }
+    var urlEditada by remember(urlActual) { mutableStateOf(urlActual) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -278,22 +291,22 @@ private fun PantallaSinBackend(
             textAlign = TextAlign.Center
         )
 
-        if (!detalleTecnico.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(16.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        Spacer(modifier = Modifier.height(16.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+            )
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    text = "Servidor esperado: $urlActual",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "Detalle de red",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                if (!detalleTecnico.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = detalleTecnico,
@@ -304,7 +317,7 @@ private fun PantallaSinBackend(
             }
         }
 
-        Spacer(modifier = Modifier.height(26.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
         Button(
             onClick = onReintentar,
@@ -321,6 +334,67 @@ private fun PantallaSinBackend(
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp
             )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        TextButton(onClick = { mostrarConfiguracion = !mostrarConfiguracion }) {
+            Text(
+                text = if (mostrarConfiguracion) "Ocultar configuración de red" else "Configurar dirección del servidor",
+                color = AzulPrimario
+            )
+        }
+
+        if (mostrarConfiguracion) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = urlEditada,
+                        onValueChange = { urlEditada = it },
+                        label = { Text("URL Backend (ej: http://192.168.1.7:8080/)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                urlEditada = "http://10.0.2.2:8080/"
+                                onCambiarUrl(urlEditada)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Emulador", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                urlEditada = "http://127.0.0.1:8080/"
+                                onCambiarUrl(urlEditada)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("USB (adb)", fontSize = 12.sp)
+                        }
+                    }
+                    Button(
+                        onClick = { onCambiarUrl(urlEditada) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = AzulPrimario)
+                    ) {
+                        Text("Conectar con esta dirección")
+                    }
+                }
+            }
         }
     }
 }
