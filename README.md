@@ -79,12 +79,53 @@ App Android (Retrofit :8080) ──▶ API Gateway (api-gateway :8080)
 
 ---
 
-## APK Firmado y Evidencia de Keystore `.jks`
-- **Archivo APK Release Firmado:** [`release/AprendoIA_Firmado_Release.apk`](./release/AprendoIA_Firmado_Release.apk) (verificado con APK Signature Scheme v2).
-- **Keystore (`.jks`):** [`app/aprendoia-release-key.jks`](./app/aprendoia-release-key.jks) (alias: `aprendoia`).
-- **Configuración Gradle:** Bloque `signingConfigs.release` y `buildTypes.release` en [`app/build.gradle.kts`](./app/build.gradle.kts).
+## APK Firmado y Proceso Completo de Firma Digital (`.jks`)
 
-![Evidencia APK Firmado y Keystore JKS](./docs/evidencia_firma_apk.png)
+La generación y firma criptográfica del ejecutable Android Release se realizó mediante los siguientes 4 pasos reproducibles:
+
+### Paso 1: Creación del Keystore (`.jks`)
+* **Archivo generado:** [`app/aprendoia-release-key.jks`](./app/aprendoia-release-key.jks) (tipo `PKCS12`, algoritmo `RSA 2048 bits`, alias `aprendoia`).
+* **En Android Studio:** `Build` ➔ `Generate Signed App Bundle / APK...` ➔ `APK` ➔ `Create new...`, completando los datos del certificado (`First and Last Name`: **Maximiliano Dinamarca**, `Organizational Unit`: **DuocUC**, `Organization`: **Triskeledu**, `City`: **Santiago**, `State`: **RM**, `Country`: **CL**).
+* **Equivalente en consola (`keytool`):**
+  ```bash
+  keytool -genkeypair -v -keystore app/aprendoia-release-key.jks -storetype PKCS12 -alias aprendoia -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Maximiliano Dinamarca, OU=DuocUC, O=Triskeledu, L=Santiago, ST=RM, C=CL"
+  ```
+> *Nota del equipo:* El estándar X.509 de `.jks` admite un titular (`CN`) único para la llave de compilación (`CN=Maximiliano Dinamarca`), representando oficialmente al equipo completo (**Maximiliano Dinamarca**, **Matías Carrasco** y **Constanza Arellano**).
+
+### Paso 2: Configuración de Firma en Gradle ([`app/build.gradle.kts`](./app/build.gradle.kts#L20-L38))
+```kotlin
+signingConfigs {
+    create("release") {
+        storeFile = file("aprendoia-release-key.jks")
+        storePassword = "duoc1234"
+        keyAlias = "aprendoia"
+        keyPassword = "duoc1234"
+    }
+}
+buildTypes {
+    release {
+        isMinifyEnabled = false
+        signingConfig = signingConfigs.getByName("release")
+    }
+}
+```
+
+### Paso 3: Generación del APK Release Firmado
+* **En Android Studio:** `Build` ➔ `Generate Signed App Bundle / APK...` ➔ variante `release`.
+* **Por terminal Gradle:**
+  ```powershell
+  .\gradlew.bat assembleRelease
+  ```
+* **Archivo APK final entregado:** [`release/AprendoIA_Firmado_Release.apk`](./release/AprendoIA_Firmado_Release.apk) (copia verificada de `app/build/outputs/apk/release/app-release.apk`).
+
+### Paso 4: Verificación del Keystore y la Firma Digital
+```powershell
+keytool -list -v -keystore app\aprendoia-release-key.jks
+apksigner verify --verbose --print-certs release\AprendoIA_Firmado_Release.apk
+```
+Resultado verificado: **`Verifies`**, **`Verified using v2 scheme (APK Signature Scheme v2): true`** y **`Owner / Signer #1 certificate DN: CN=Maximiliano Dinamarca, OU=DuocUC, O=Triskeledu, L=Santiago, ST=RM, C=CL`**.
+
+![Proceso Completo y Evidencia APK Firmado y Keystore JKS](./docs/evidencia_firma_apk.png)
 
 ---
 
