@@ -151,4 +151,4 @@ Resultado verificado: **`Verifies`**, **`Verified using v2 scheme (APK Signature
 ## Repositorios y Trabajo Colaborativo
 - **App Móvil (Android Kotlin):** https://github.com/kottaJS/AprendoIA
 - **Microservicios (Spring Cloud):** https://github.com/kottaJS/AprendoIA-Backend
-- Historial de commits y planificación colaborativa coordinados en GitHub y Trello.
+- **Tablero Trello (Planificación del Equipo):** https://trello.com/b/D9Kg6ruR/aprendo-ia-jugando-en-santiago-dsy1105-006d
