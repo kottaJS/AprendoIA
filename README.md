@@ -10,6 +10,7 @@ Caso de estudio: **Triskeledu SpA**
 - **Maximiliano Dinamarca** ([@kottaJS](https://github.com/kottaJS))
 - **Matías Carrasco** ([@matiascarrasco-gif](https://github.com/matiascarrasco-gif))
 - **Constanza Arellano** ([@coniarellano04](https://github.com/coniarellano04))
+- **Tablero Trello del Equipo (Público):** https://trello.com/b/D9Kg6ruR/aprendo-ia-jugando-en-santiago-dsy1105-006d
 
 ---
 
@@ -148,7 +149,14 @@ Resultado verificado: **`Verifies`**, **`Verified using v2 scheme (APK Signature
 
 ---
 
-## Repositorios y Trabajo Colaborativo
+## Trabajo Colaborativo, GitHub y Tablero Trello
 - **App Móvil (Android Kotlin):** https://github.com/kottaJS/AprendoIA
 - **Microservicios (Spring Cloud):** https://github.com/kottaJS/AprendoIA-Backend
-- **Tablero Trello (Planificación del Equipo):** https://trello.com/b/D9Kg6ruR/aprendo-ia-jugando-en-santiago-dsy1105-006d
+- **Tablero Trello Oficial:** https://trello.com/b/D9Kg6ruR/aprendo-ia-jugando-en-santiago-dsy1105-006d
+
+| Lista en Trello | Tarjetas y Distribución de Responsabilidades | Estado |
+| :--- | :--- | :---: |
+| **📋 Planificación & Pre-Defensa** | `[Equipo] Definición Contexto Triskeledu SpA y 4 Roles` · `[Equipo] Entrega Final en AVA y Revisión Pauta` | Activo / Done |
+| **⚙️ En Validación / Defensa** | `[Equipo] Ensayo Defensa Técnica 10 Minutos (Eureka, Gateway, Retrofit, Tests)` | En curso |
+| **✅ Hecho — App Móvil (MVVM + Compose)** | `[Constanza] Arquitectura MVVM, Jerarquía POO PerfilRol y UI Compose` · `[Matías] Validaciones Desacopladas, SQLite Local y Recursos Nativos` · `[Maximiliano] Cliente Retrofit, API Externa Open-Meteo, Repository y ViewModels CRUD` | Completado |
+| **✅ Hecho — Microservicios, Tests & Entrega** | `[Maximiliano] Microservicios Spring Cloud: Eureka Server (:8761) + API Gateway (:8080)` · `[Constanza] Microservicio usuarios-service (:8081) + BD H2 usuarios_db` · `[Matías] Microservicio puntos-service (:8082) + BD H2 puntos_db` · `[Equipo] Pruebas Unitarias (>= 80% Lógica), APK Firmado (.jks) y READMEs` | Completado |
